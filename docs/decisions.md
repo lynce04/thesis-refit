@@ -104,12 +104,59 @@ Status: **fest** (entschieden), **vorläufig** (Arbeitsannahme, kann sich änder
 - Noch zu prüfen: Leistungsangabe des Gefriergeräts, ob „No Frost" (Abtauheizung), Aufstellort (alle drei Geräte müssen an dieselbe Messsteckdose).
 - Bei Zustimmung: „Ventilator" überall durch „Gefriergerät" ersetzen (Exposé-Bezug, E2, Anforderungen R4).
 
+## E15 Zuordnung der REFIT-Geräte zu Lasttypen – fest
+- Umgesetzt in src/build_channel_map.py, Ergebnis in data/processed/channel_map.csv (eine Zeile pro Kanal: Haus, Kanal, bereinigter Name, Lasttyp, Notiz).
+- Namensbereinigung: alles ab „(" abschneiden, Leerzeichen am Rand entfernen, Kleinschreibung, Bindestrich → Leerzeichen. 34 verschiedene bereinigte Namen.
+- Zuordnung:
+  - Kurze Hochlast: Wasserkocher, Toaster, Mikrowelle.
+  - Motorlast: Kühlschrank, Gefriergerät, Kühl-Gefrier-Kombination, Gefriertruhe, Luftentfeuchter (Kompressor).
+  - Dauerlast: Computer (alle Varianten), Fernseher (alle Varianten), Hi-Fi, Spielkonsole.
+  - Ausgeschlossen: Waschmaschine, Waschtrockner, Wäschetrockner, Geschirrspüler (Mischbetrieb aus Heizen und Motor in mehreren Phasen); Heizlüfter (hohe Leistung, aber stundenlang); Router, Netzwerk, Vivarium, Teichpumpe (fast immer an, kaum Schaltereignisse); Küchenmaschinen, Brotbackautomat, Deckenventilator (zu selten oder unklar); „???" (unbekannte Geräte).
+- Mikrowelle als Hochlast: erweitert die Vielfalt der Hochlast-Beispiele (ca. 1–3 kW), damit das Modell auf den eigenen Wasserkocher (≤ 2200 W) übertragbar ist. Optional zu prüfen: Training mit und ohne Mikrowelle vergleichen.
+- Unbekannte Namen werden als „unknown" markiert und ausgegeben (statt stillschweigend ausgeschlossen), damit keine Schreibvariante übersehen wird.
+- Ergebnis (180 Gerätekanäle in 20 Häusern):
+
+| Lasttyp | Kanäle |
+|---|---|
+| Kurze Hochlast | 42 |
+| Dauerlast | 39 |
+| Motorlast | 36 |
+| Ausgeschlossen | 63 |
+
+- Befunde für später:
+  - Häuser 1 und 16 haben keinen Hochlast-Kanal → relevant für die Aufteilung in Training und Test.
+  - Haus 12: Toaster und Fernseher laut ReadMe „Nothing Recorded" → Kanäle ohne Daten.
+  - Anzahl Kanäle ≠ Anzahl Events: Kühl- und Gefriergeräte schalten deutlich häufiger als Fernseher. Die tatsächliche Klassenbalance ergibt sich erst beim Zählen der Events.
+
+## E16 Event-Definition im Gerätekanal: Zustandswechsel statt Einzelsprung – vorläufig
+- Befund aus src/count_events_per_channel.py (Haus 2, 8-s-Raster, Sprungschwelle 30 W): ON- und OFF-Zahlen pro Kanal passen nicht zusammen, obwohl jedes Einschalten ein Ausschalten haben muss.
+
+| Gerät | ON | OFF |
+|---|---|---|
+| Kühl-Gefrier-Kombination | 8.927 | 10.322 |
+| Fernseher | 1.447 | 432 |
+| Mikrowelle | 4.276 | 4.599 |
+| Toaster | 795 | 1.040 |
+| Hi-Fi | 59 | 57 |
+| Wasserkocher | 8.335 | 12.303 |
+
+- Ursache, sichtbar im Plot eines Wasserkocher-Vorgangs (Haus 2, 23.09.2013 06:32, reports/figures/event_house2_channel8.png): ein Vorgang mit ca. 2.650 W über ca. 3 min erzeugt mehrere Zählungen:
+  - Schwankungen während des Betriebs (ca. ±30–50 W bei 2,6 kW) überschreiten die Schwelle und zählen als zusätzliche ON- und OFF-Events.
+  - Das Ausschalten verläuft in zwei Schritten (ca. 2.630 W → 40 W → 0 W); beide Schritte zählen als OFF.
+- Folgerung: Ein fester Einzelsprung-Schwellwert ist für die Labelerzeugung ungeeignet.
+- Neue Definition: Ein Gerät ist „an", wenn seine Leistung über einer Einschaltschwelle liegt. Ein Event ist ein Wechsel dieses Zustands (aus → an = ON, an → aus = OFF). Schwankungen während des Betriebs und mehrstufiges Ausschalten erzeugen dann genau ein Event.
+- Startwerte der Einschaltschwelle pro Lasttyp: kurze Hochlast 200 W, Motorlast 30 W, Dauerlast 15 W (vorläufig, anhand von Plots und Leistungsverteilungen zu prüfen).
+- Zustandswechsel über lange Ausfälle zählen nicht (beide Nachbarpunkte müssen gültig sein).
+- Ergebnis Wasserkocher Haus 2 (src/detect_events.py, Einschaltschwelle 200 W): 3.540 ON, 3.538 OFF (vorher 8.335 / 12.303). Plot eines Vorgangs (24.09.2013 20:49, reports/figures/event_house2_channel8_states.png): genau ein ON beim Einschalten, ein OFF beim ersten Punkt unter 200 W, keine Events auf dem Plateau.
+- ON und OFF wechseln sich innerhalb eines zusammenhängenden Abschnitts ab. Über lange Ausfälle hinweg kann ein Wechsel verloren gehen (Ausfall beginnt, während das Gerät an ist), daher können ON und OFF um einige wenige Events abweichen.
+- Plausibilität: ca. 3.500 Nutzungen in knapp zwei Jahren ≈ 5 pro Tag, passend für einen Vier-Personen-Haushalt.
+- Offen: Mindestdauer für An- und Aus-Phasen, um kurzes Flackern zusammenzufassen; Prüfung der Schwellen für Dauer- und Motorlast.
+
 ---
 
 ## Offene Fragen
 - **Sprungschwelle:** 100 W ist zu hoch für den Praxistest. Monitor und Ventilator springen voraussichtlich nur um einige zehn Watt und würden nicht erkannt. Die Schwelle muss so niedrig liegen, dass diese Sprünge erfasst werden. Im REFIT-Gesamtsignal erzeugt eine niedrige Schwelle aber vermutlich viele Fehl-Events. Leistung der eigenen Testgeräte messen, sobald die Shelly da ist.
 - **Monitor vs. Ventilator:** Beide haben vermutlich ähnlich kleine, konstante Leistung. Unterscheidung bei 8-s-Abtastung möglicherweise schwierig, unabhängig von der Fensterlänge (Anlaufspitzen von Motoren dauern meist deutlich unter 1 s). Wird durch E14 gelöst, falls umgesetzt.
-- **Zuordnung der REFIT-Geräte zu Lasttypen:** offen für Mikrowelle, Deckenventilator, Heizlüfter.
 - Aufteilung Training/Validierung/Test: nach Häusern und/oder Zeitblöcken – welche Häuser.
 - Welche REFIT-Häuser genutzt werden (abhängig von der Abdeckung der Lasttypen).
 - Quelle und Format der annotierten REFIT-Anomalien (Rashid et al. 2019).
