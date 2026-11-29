@@ -2,7 +2,7 @@ import pandas as pd
 import matplotlib.pyplot as plt 
 
 house = 2 
-channel = 8
+channel = 7
 grid_s = 8
 max_fill_s = 120
 
@@ -12,7 +12,7 @@ on_threshold = {
     "continuous_load": 15,
 }
 
-event_num = 50
+event_num = 100
 minutes_around = 30
 
 table = pd.read_csv("data/processed/channel_map.csv")

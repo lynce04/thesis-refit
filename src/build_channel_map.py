@@ -24,7 +24,7 @@ load_types = {
     "television site": "continuous_load",
     "tv site": "continuous_load",       # House 17, bedroom TV
     "tv/satellite": "continuous_load",  # House 6
-    "hi fi": "continuous_load",
+    "hi fi": "excluded",
     "games console": "continuous_load",
 
     # excluded: mixed behaviour (heating + motor, several phases)
