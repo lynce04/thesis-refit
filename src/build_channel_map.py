@@ -51,6 +51,15 @@ load_types = {
     "???": "excluded",                  # unknown devices (Houses 12, 13)
 }
 
+excluded_channels = {
+    (6, 5): "standby level at on-threshold (flicker)",
+    (8, 6): "standby level at on-threshold (flicker)",
+    (17, 6): "standby level at on-threshold (flicker)",
+    (16, 7): "no gap between standby and use (flicker)",
+    (17, 5): "no gap between standby and use (flicker)",
+    (10, 7): "almost never below on-threshold, events only at data gaps",
+}
+
 excel = pd.ExcelFile("data/raw/MetaData_Tables.xlsx") 
 rows = []
 
@@ -68,12 +77,18 @@ for sheet_name in excel.sheet_names:
       name = row[1]  
       name = name.split("(")[0].strip().lower().replace("-", " ")  
       load_type = load_types.get(name, "unknown")
-
+      
+      if (house_number, channel_num) in excluded_channels:
+        load_type = "excluded"
+        exclude_reason = excluded_channels[house_number, channel_num]
+      else:
+        exclude_reason = " "  
       rows.append ({"house_number": house_number, 
                     "channel_num": channel_num,
                     "name": name, 
                     "load_type": load_type,
                     "note": row.get(4),
+                    "exclusde_reason" : exclude_reason,
                    })
 table = pd.DataFrame(rows)
 

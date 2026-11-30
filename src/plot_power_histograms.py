@@ -1,7 +1,7 @@
 import pandas as pd
 import matplotlib.pyplot as plt
 
-house = 2
+house = 10
 grid_s = 8
 max_fill_s = 120
 
@@ -11,7 +11,7 @@ channels= channel_map[( channel_map["house_number"] == house) & (channel_map["lo
 df = pd.read_csv(f"data/raw/CLEAN_REFIT_081116/CLEAN_House{house}.csv", parse_dates=["Time"])
 df = df.set_index("Time")
 
-fig, axes = plt.subplots(2, 3, figsize=(15, 8))
+fig, axes = plt.subplots(3, 3, figsize=(15, 12))
 axes = axes.flatten()
 
 for i, (_, row) in enumerate(channels.iterrows()):
@@ -25,7 +25,7 @@ for i, (_, row) in enumerate(channels.iterrows()):
     values = filled.dropna()
 
     if row["load_type"] == "continuous_load":
-        ax.hist(values, bins=100, range=(0, 150))
+        ax.hist(values, bins=100, range=(0, 300))
     else:
         ax.hist(values, bins=100)
     ax.set_title(f"{row['name']} ({row['load_type']})")

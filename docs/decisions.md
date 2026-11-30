@@ -105,28 +105,38 @@ Status: **fest** (entschieden), **vorläufig** (Arbeitsannahme, kann sich änder
 - Bei Zustimmung: „Ventilator" überall durch „Gefriergerät" ersetzen (Exposé-Bezug, E2, Anforderungen R4).
 
 ## E15 Zuordnung der REFIT-Geräte zu Lasttypen – fest
-- Umgesetzt in src/build_channel_map.py, Ergebnis in data/processed/channel_map.csv (eine Zeile pro Kanal: Haus, Kanal, bereinigter Name, Lasttyp, Notiz).
+- Umgesetzt in src/build_channel_map.py, Ergebnis in data/processed/channel_map.csv (eine Zeile pro Kanal: Haus, Kanal, bereinigter Name, Lasttyp, Notiz, Ausschlussgrund).
 - Namensbereinigung: alles ab „(" abschneiden, Leerzeichen am Rand entfernen, Kleinschreibung, Bindestrich → Leerzeichen. 34 verschiedene bereinigte Namen.
-- Zuordnung:
+- Zuordnung nach Gerätename:
   - Kurze Hochlast: Wasserkocher, Toaster, Mikrowelle.
   - Motorlast: Kühlschrank, Gefriergerät, Kühl-Gefrier-Kombination, Gefriertruhe, Luftentfeuchter (Kompressor).
-  - Dauerlast: Computer (alle Varianten), Fernseher (alle Varianten), Hi-Fi, Spielkonsole.
-  - Ausgeschlossen: Waschmaschine, Waschtrockner, Wäschetrockner, Geschirrspüler (Mischbetrieb aus Heizen und Motor in mehreren Phasen); Heizlüfter (hohe Leistung, aber stundenlang); Router, Netzwerk, Vivarium, Teichpumpe (fast immer an, kaum Schaltereignisse); Küchenmaschinen, Brotbackautomat, Deckenventilator (zu selten oder unklar); „???" (unbekannte Geräte).
+  - Dauerlast: Computer (alle Varianten), Fernseher (alle Varianten), Spielkonsole.
+  - Ausgeschlossen: Waschmaschine, Waschtrockner, Wäschetrockner, Geschirrspüler (Mischbetrieb aus Heizen und Motor in mehreren Phasen); Heizlüfter (hohe Leistung, aber stundenlang); Router, Netzwerk, Vivarium, Teichpumpe (fast immer an, kaum Schaltereignisse); Hi-Fi (siehe unten); Küchenmaschinen, Brotbackautomat, Deckenventilator (zu selten oder unklar); „???" (unbekannte Geräte).
+- Hi-Fi nachträglich ausgeschlossen (nach E16): Im Histogramm von Haus 2 hat die Hi-Fi-Anlage nur zwei Leistungsniveaus, 0 W und ca. 16 W. Bei einer Schwelle von 15 W entstanden durch 1-W-Schwankungen ca. 30.700 Schein-Events (≈ 45 pro Tag). Eine Schwelle zwischen 0 und 16 W wäre möglich, aber ein Wechsel um ca. 16 W ist im Gesamtsignal des Hauses nicht erkennbar; solche Labels könnte das Modell nicht lernen.
+- **Einzelne Kanäle zusätzlich ausgeschlossen** (Liste `excluded_channels` im Skript, Grund in der Spalte `exclude_reason`), weil ihr Standby-Niveau auf der Dauerlast-Schwelle von 15 W liegt und dadurch Flackern (Schein-Events durch Schwankungen um die Schwelle) entsteht. Grundlage: Ereigniszahlen aller Häuser (E16) und Histogramme (reports/figures/histogram_house6.png, …house8.png, …house17.png):
+
+| Haus | Kanal | Gerät | ON-Events bei 15 W | Standby-/Leerlaufniveau | Betriebsniveau |
+|---|---|---|---|---|---|
+| 6 | 5 | tv/satellite | 148.916 (≈ 230/Tag) | ca. 10–20 W | ca. 100–130 W |
+| 8 | 6 | computer | 107.729 (≈ 165/Tag) | ca. 15–25 W | ca. 50 W und 95–110 W |
+| 17 | 6 | television site | 109.970 (≈ 170/Tag) | ca. 15–25 W | ca. 50–100 W |
+
+- Verworfene Alternative: eigene Schwelle je Kanal (z. B. 50 W für diese drei). Würde die Daten erhalten, erfordert aber eine Ausnahmeliste von Schwellen. Bei Bedarf als spätere Verbesserung, falls die Dauerlast zu wenige Beispiele hat.
 - Mikrowelle als Hochlast: erweitert die Vielfalt der Hochlast-Beispiele (ca. 1–3 kW), damit das Modell auf den eigenen Wasserkocher (≤ 2200 W) übertragbar ist. Optional zu prüfen: Training mit und ohne Mikrowelle vergleichen.
 - Unbekannte Namen werden als „unknown" markiert und ausgegeben (statt stillschweigend ausgeschlossen), damit keine Schreibvariante übersehen wird.
-- Ergebnis (180 Gerätekanäle in 20 Häusern):
+- Ergebnis (180 Gerätekanäle in 20 Häusern), Verlauf der Ausschlüsse:
 
-| Lasttyp | Kanäle |
-|---|---|
-| Kurze Hochlast | 42 |
-| Dauerlast | 39 |
-| Motorlast | 36 |
-| Ausgeschlossen | 63 |
+| Lasttyp | Ursprünglich | Nach Hi-Fi-Ausschluss | Nach Einzelausschluss |
+|---|---|---|---|
+| Kurze Hochlast | 42 | 42 | 42 |
+| Dauerlast | 39 | 34 | 31 |
+| Motorlast | 36 | 36 | 36 |
+| Ausgeschlossen | 63 | 68 | 71 |
 
 - Befunde für später:
   - Häuser 1 und 16 haben keinen Hochlast-Kanal → relevant für die Aufteilung in Training und Test.
-  - Haus 12: Toaster und Fernseher laut ReadMe „Nothing Recorded" → Kanäle ohne Daten.
-  - Anzahl Kanäle ≠ Anzahl Events: Kühl- und Gefriergeräte schalten deutlich häufiger als Fernseher. Die tatsächliche Klassenbalance ergibt sich erst beim Zählen der Events.
+  - Haus 12: Toaster und Fernseher laut ReadMe „Nothing Recorded" → 0 Events; Wasserkocher nur 13 Events.
+  - Haus 7, Kanal 3 (Gefriergerät 2): Gerätewechsel am 23.11.2013 laut ReadMe; noch nicht berücksichtigt.
 
 ## E16 Event-Definition im Gerätekanal: Zustandswechsel statt Einzelsprung – vorläufig
 - Befund aus src/count_events_per_channel.py (Haus 2, 8-s-Raster, Sprungschwelle 30 W): ON- und OFF-Zahlen pro Kanal passen nicht zusammen, obwohl jedes Einschalten ein Ausschalten haben muss.
@@ -144,21 +154,58 @@ Status: **fest** (entschieden), **vorläufig** (Arbeitsannahme, kann sich änder
   - Schwankungen während des Betriebs (ca. ±30–50 W bei 2,6 kW) überschreiten die Schwelle und zählen als zusätzliche ON- und OFF-Events.
   - Das Ausschalten verläuft in zwei Schritten (ca. 2.630 W → 40 W → 0 W); beide Schritte zählen als OFF.
 - Folgerung: Ein fester Einzelsprung-Schwellwert ist für die Labelerzeugung ungeeignet.
-- Neue Definition: Ein Gerät ist „an", wenn seine Leistung über einer Einschaltschwelle liegt. Ein Event ist ein Wechsel dieses Zustands (aus → an = ON, an → aus = OFF). Schwankungen während des Betriebs und mehrstufiges Ausschalten erzeugen dann genau ein Event.
-- Startwerte der Einschaltschwelle pro Lasttyp: kurze Hochlast 200 W, Motorlast 30 W, Dauerlast 15 W (vorläufig, anhand von Plots und Leistungsverteilungen zu prüfen).
+- **Definition:** Ein Gerät ist „an", wenn seine Leistung über einer Einschaltschwelle liegt. Ein Event ist ein Wechsel dieses Zustands (aus → an = ON, an → aus = OFF). Schwankungen während des Betriebs und mehrstufiges Ausschalten erzeugen dann genau ein Event. Umgesetzt als Funktion `detect_events` in src/detect_events_house.py.
+- **„An" bedeutet „in Benutzung", Standby zählt als „aus".** Begründung:
+  - Für die Person im Haushalt ist relevant, dass ein Gerät benutzt wird (F1), nicht dass es in Standby wechselt.
+  - Standby-Wechsel (wenige Watt) gehen im Gesamtsignal des Hauses unter, das ständig um mehrere zehn Watt schwankt; solche Labels könnte das Modell nicht lernen.
+  - Standby ist eine kleine, nahezu konstante Last und gehört zur Grundlast, nicht zu den Ereignissen.
+  - Für Aufgabe 2 ist ebenfalls die aktive Nutzung entscheidend (z. B. ungewöhnlich lange Betriebsdauer).
+  - Verworfene Alternative: drei Zustände (aus, Standby, an) – mehr Klassen für seltene, kaum sichtbare und für den Nutzer uninteressante Ereignisse.
+- **Wahl der Einschaltschwelle anhand der Leistungsverteilung** (src/plot_power_histograms.py, reports/figures/histogram_house2.png, logarithmische Häufigkeitsachse; für Dauerlast Ausschnitt 0–150 W bzw. 0–300 W): Die Schwelle liegt in einem dünn besetzten Bereich zwischen dem Niveau „aus/Standby" und dem Betriebsniveau, nie auf einem Niveau, auf dem das Gerät verweilt.
+
+| Gerät (Haus 2) | Aus | Betrieb | Befund |
+|---|---|---|---|
+| Wasserkocher | 0 W | 2.500–2.900 W | klare Lücke |
+| Toaster | 0 W | ca. 900–1.000 W | kleine Gruppen bei 100–500 W |
+| Mikrowelle | 0 W | ca. 1.000–1.200 W | kleine Gruppe bei 100–300 W |
+| Kühl-Gefrier-Kombination | 0 W | ca. 80–110 W (Kompressor), Gruppe bei 170–190 W | klare Lücke unter 80 W |
+| Fernseher | 0 W | ca. 20–65 W (je nach Bildhelligkeit) | kaum Werte zwischen 2 und 15 W, kein sichtbares Standby-Niveau |
+| Hi-Fi | 0 W | ca. 12–25 W, Maximum bei 16 W | Schwelle 15 W liegt mitten im Niveau → ausgeschlossen (E15) |
+
+- **Einschaltschwellen pro Lasttyp:** kurze Hochlast **500 W** (vorher 200 W, die in den kleinen Gruppen von Mikrowelle und Toaster lagen), Motorlast **30 W**, Dauerlast **15 W**.
 - Zustandswechsel über lange Ausfälle zählen nicht (beide Nachbarpunkte müssen gültig sein).
-- Ergebnis Wasserkocher Haus 2 (src/detect_events.py, Einschaltschwelle 200 W): 3.540 ON, 3.538 OFF (vorher 8.335 / 12.303). Plot eines Vorgangs (24.09.2013 20:49, reports/figures/event_house2_channel8_states.png): genau ein ON beim Einschalten, ein OFF beim ersten Punkt unter 200 W, keine Events auf dem Plateau.
-- ON und OFF wechseln sich innerhalb eines zusammenhängenden Abschnitts ab. Über lange Ausfälle hinweg kann ein Wechsel verloren gehen (Ausfall beginnt, während das Gerät an ist), daher können ON und OFF um einige wenige Events abweichen.
-- Plausibilität: ca. 3.500 Nutzungen in knapp zwei Jahren ≈ 5 pro Tag, passend für einen Vier-Personen-Haushalt.
-- Offen: Mindestdauer für An- und Aus-Phasen, um kurzes Flackern zusammenzufassen; Prüfung der Schwellen für Dauer- und Motorlast.
+- Ergebnis Haus 2:
+
+| Gerät | Lasttyp | Schwelle | ON | OFF | ≈ ON pro Tag |
+|---|---|---|---|---|---|
+| Kühl-Gefrier-Kombination | Motorlast | 30 W | 7.829 | 7.848 | 11 |
+| Fernseher | Dauerlast | 15 W | 1.443 | 1.441 | 2 |
+| Mikrowelle | Hochlast | 500 W | 3.247 | 3.247 | 5 |
+| Toaster | Hochlast | 500 W | 614 | 616 | 1 |
+| Wasserkocher | Hochlast | 500 W | 3.529 | 3.527 | 5 |
+
+- Robustheit: Die Erhöhung der Hochlast-Schwelle von 200 auf 500 W verändert die Zahlen nur um 0,3 % (Wasserkocher), 1,8 % (Mikrowelle) und 4,8 % (Toaster). Die Events hängen also kaum von der genauen Schwelle ab, solange sie in der Lücke liegt.
+- **Ergebnis aller Häuser** (src/detect_events_house.py, 109 relevante Kanäle in 20 Häusern, gespeichert in data/processed/event_counts.csv):
+
+| Lasttyp | Kanäle | ON-Events | Anteil | ≈ ON je Kanal |
+|---|---|---|---|---|
+| Motorlast | 36 | 372.180 | 72 % | 10.300 |
+| Kurze Hochlast | 42 | 78.998 | 15 % | 1.900 |
+| Dauerlast | 31 | 63.214 | 12 % | 2.000 |
+
+- Vor dem Einzelausschluss (E15) hatte die Dauerlast 429.829 ON-Events; 85 % davon stammten aus drei flackernden Kanälen.
+- Klassenbalance: Motorlast dominiert deutlich (ca. 5- bis 6-mal so viele Events wie die anderen Klassen), weil Kompressoren mehrmals pro Stunde schalten. Beim Training zu berücksichtigen (z. B. Gewichtung oder Unterabtastung der Motorlast).
+- ON und OFF wechseln sich innerhalb eines zusammenhängenden Abschnitts ab. Über lange Ausfälle hinweg kann ein Wechsel verloren gehen, daher weichen ON und OFF um einige Events ab.
+- Noch auffällig, aber nicht blockierend: Haus 10 Fernseher (119 ON / 59 OFF, einzige deutliche Abweichung); Haus 16 und 17 Computer (10.611 bzw. 6.409 ON, ca. 9–15 pro Tag, möglicherweise leichtes Flackern).
+- Offen: Mindestdauer für An- und Aus-Phasen; Umgang mit Gerätewechseln laut ReadMe.
 
 ---
 
 ## Offene Fragen
 - **Sprungschwelle:** 100 W ist zu hoch für den Praxistest. Monitor und Ventilator springen voraussichtlich nur um einige zehn Watt und würden nicht erkannt. Die Schwelle muss so niedrig liegen, dass diese Sprünge erfasst werden. Im REFIT-Gesamtsignal erzeugt eine niedrige Schwelle aber vermutlich viele Fehl-Events. Leistung der eigenen Testgeräte messen, sobald die Shelly da ist.
 - **Monitor vs. Ventilator:** Beide haben vermutlich ähnlich kleine, konstante Leistung. Unterscheidung bei 8-s-Abtastung möglicherweise schwierig, unabhängig von der Fensterlänge (Anlaufspitzen von Motoren dauern meist deutlich unter 1 s). Wird durch E14 gelöst, falls umgesetzt.
+- **Monitor im Gesamtsignal:** Ob ein Monitor (einige zehn Watt) im Signal der Messsteckdose klar genug erkennbar ist, mit der Shelly prüfen.
 - Aufteilung Training/Validierung/Test: nach Häusern und/oder Zeitblöcken – welche Häuser.
-- Welche REFIT-Häuser genutzt werden (abhängig von der Abdeckung der Lasttypen).
 - Quelle und Format der annotierten REFIT-Anomalien (Rashid et al. 2019).
 - Profilfenster: 30 oder 60 min, Schrittweite.
 - Zeitraum des Leistungsgraphen auf der Webseite (F6).
