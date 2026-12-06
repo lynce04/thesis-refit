@@ -2,7 +2,7 @@ import pandas as pd
 import matplotlib.pyplot as plt 
 
 house = 2 
-channel = 7
+channel = 8
 grid_s = 8
 max_fill_s = 120
 
@@ -16,7 +16,7 @@ event_num = 100
 minutes_around = 30
 
 table = pd.read_csv("data/processed/channel_map.csv")
-row = table[ (table["house_number"]== house) & (table["channel_num"]==channel)]
+row = table[ (table["house_number"]== house) & (table["channel_num"]==channel)& (table["load_type"]!= "excluded")]
 load_type = row["load_type"].iloc[0]
 threshold = on_threshold[load_type]
 
