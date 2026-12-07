@@ -19,3 +19,34 @@ def detect_events(filled, threshold):
     on_times = state_change.index[(state_change == 1) & valid]
     off_times = state_change.index[(state_change == -1) & valid]
     return on_times, off_times
+
+
+import numpy as np
+ANCHOR_TOLERANCE = 2  # grid points searched around the appliance event (E18)
+
+
+def find_anchor(delta_p, position, direction, tolerance=ANCHOR_TOLERANCE):
+    """
+    Return the position of the largest aggregate jump in the matching direction
+    within +/- tolerance grid points around position, or None if there is none.
+    """
+    start = position - tolerance
+    end = position + tolerance + 1
+    if start < 0:
+        return None
+
+    around = delta_p.iloc[start:end]
+    if len(around) != 2 * tolerance + 1 or around.isna().any():
+        return None
+
+    values = around.to_numpy()
+    if direction == "on":
+        best = np.argmax(values)
+        if values[best] <= 0:
+            return None
+    else:
+        best = np.argmin(values)
+        if values[best] >= 0:
+            return None
+
+    return int (start + best)
