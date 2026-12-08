@@ -21,6 +21,7 @@ median = np.median(class_windows, axis=0)
 
 print(len(class_windows))
 print(median)
+print(f"{label:22s} median at 0/+8/+16 s: {median[6]:8.0f} {median[7]:8.0f} {median[8]:8.0f}")
 
 seconds = np.arange(-6, 3) * 8
 class_names = [
