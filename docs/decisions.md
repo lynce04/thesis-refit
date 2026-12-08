@@ -15,6 +15,7 @@ Status: **fest** (entschieden), **vorläufig** (Arbeitsannahme, kann sich änder
 - Klassen: kurze Hochlast (z. B. Wasserkocher), Dauerlast (z. B. Monitor, Fernseher, Computer), Motorlast (z. B. Kühlschrank, Ventilator).
 - Begründung: Der Praxistest nutzt Wasserkocher, Monitor und Ventilator. REFIT enthält Wasserkocher in vielen Häusern, aber kaum Monitore oder Ventilatoren als eigene Kanäle. Ein auf REFIT-Geräteklassen trainiertes Modell könnte die Testgeräte nicht erkennen. Lasttypen gibt es in beiden Datenquellen, und sie entsprechen dem Systemschaubild im Exposé.
 - Bekannte Einschränkung: Kühl- und Gefriergeräte schalten zyklisch selbst, der Ventilator wird von Hand geschaltet. Gleicher Lasttyp, anderes zeitliches Verhalten. Wird in der Evaluation diskutiert (entfällt, falls E14 umgesetzt wird).
+- Das Modell gibt nur Lasttyp und Richtung aus, nicht das konkrete Gerät. Im Praxistest ist jedem Lasttyp genau ein Gerät zugeordnet, sodass die Webseite über eine einfache Zuordnungstabelle den Gerätenamen anzeigen kann. Einschränkung: Zwei Geräte desselben Lasttyps an derselben Messsteckdose sind nicht unterscheidbar.
 - Verworfene Alternative: Geräteklassen mit Nachtraining auf eigenen Daten (widerspricht „eigene Daten nicht zum Training").
 
 ## E3 Datensatzversion und Metadaten – fest
@@ -70,11 +71,12 @@ Status: **fest** (entschieden), **vorläufig** (Arbeitsannahme, kann sich änder
 - Python mit venv, Abhängigkeiten in requirements.txt, Repository `thesis-refit`, Daten und venv per .gitignore ausgeschlossen.
 - Zugangsdaten (z. B. WLAN-Passwort für den ESP32) liegen in Dateien, die per .gitignore ausgeschlossen sind (`.env`, `secrets.h`).
 - Alle Namen im Code (Variablen, Funktionen, Spalten, Ausgabetexte) auf Englisch.
+- Gemeinsam genutzte Einstellungen (Raster, Füllgrenze, Einschaltschwellen) und Funktionen (`to_grid`, `detect_events`) stehen nur in src/event_utils.py und werden von den Skripten importiert. So nutzen alle Skripte garantiert dieselben Werte.
 
 ## E10 Sprache und Format der Arbeit – fest
 - Die Arbeit wird auf Deutsch geschrieben, in LaTeX (Vorlage HTW-Thesis). Dieses Protokoll ebenfalls auf Deutsch, der Code bleibt englisch (E9).
 
-## E11 Hardware – bestellt
+## E11 Hardware – geliefert
 - Mikrocontroller: ESP32-S3-DevKitC-1 N16R8 (Nachbau von diymore, 2 Stück): 16 MB Flash, 8 MB PSRAM.
 - Messsteckdose: Shelly Plug M Gen3 (2 Stück), EU-Version für Schuko/Typ-F-Steckdosen, 220–240 V, max. 13 A / 3000 W (ohmsche Last), lokale HTTP-Schnittstelle.
 - Folgerungen für den Messaufbau:
@@ -113,15 +115,18 @@ Status: **fest** (entschieden), **vorläufig** (Arbeitsannahme, kann sich änder
   - Dauerlast: Computer (alle Varianten), Fernseher (alle Varianten), Spielkonsole.
   - Ausgeschlossen: Waschmaschine, Waschtrockner, Wäschetrockner, Geschirrspüler (Mischbetrieb aus Heizen und Motor in mehreren Phasen); Heizlüfter (hohe Leistung, aber stundenlang); Router, Netzwerk, Vivarium, Teichpumpe (fast immer an, kaum Schaltereignisse); Hi-Fi (siehe unten); Küchenmaschinen, Brotbackautomat, Deckenventilator (zu selten oder unklar); „???" (unbekannte Geräte).
 - Hi-Fi nachträglich ausgeschlossen (nach E16): Im Histogramm von Haus 2 hat die Hi-Fi-Anlage nur zwei Leistungsniveaus, 0 W und ca. 16 W. Bei einer Schwelle von 15 W entstanden durch 1-W-Schwankungen ca. 30.700 Schein-Events (≈ 45 pro Tag). Eine Schwelle zwischen 0 und 16 W wäre möglich, aber ein Wechsel um ca. 16 W ist im Gesamtsignal des Hauses nicht erkennbar; solche Labels könnte das Modell nicht lernen.
-- **Einzelne Kanäle zusätzlich ausgeschlossen** (Liste `excluded_channels` im Skript, Grund in der Spalte `exclude_reason`), weil ihr Standby-Niveau auf der Dauerlast-Schwelle von 15 W liegt und dadurch Flackern (Schein-Events durch Schwankungen um die Schwelle) entsteht. Grundlage: Ereigniszahlen aller Häuser (E16) und Histogramme (reports/figures/histogram_house6.png, …house8.png, …house17.png):
+- **Einzelne Kanäle zusätzlich ausgeschlossen** (Liste `excluded_channels` im Skript, Grund in der Spalte `exclude_reason`). Grundlage: Ereigniszahlen aller Häuser (E16) und Histogramme (reports/figures/histogram_house6.png, …house8.png, …house10.png, …house16.png, …house17.png). Flackern bezeichnet Schein-Events durch Schwankungen der Leistung um die Schwelle.
 
-| Haus | Kanal | Gerät | ON-Events bei 15 W | Standby-/Leerlaufniveau | Betriebsniveau |
+| Haus | Kanal | Gerät | ON-Events bei 15 W | Befund im Histogramm | Grund |
 |---|---|---|---|---|---|
-| 6 | 5 | tv/satellite | 148.916 (≈ 230/Tag) | ca. 10–20 W | ca. 100–130 W |
-| 8 | 6 | computer | 107.729 (≈ 165/Tag) | ca. 15–25 W | ca. 50 W und 95–110 W |
-| 17 | 6 | television site | 109.970 (≈ 170/Tag) | ca. 15–25 W | ca. 50–100 W |
+| 6 | 5 | tv/satellite | 148.916 (≈ 230/Tag) | Standby ca. 10–20 W, Betrieb ca. 100–130 W | Standby-Niveau auf der Schwelle |
+| 8 | 6 | computer | 107.729 (≈ 165/Tag) | Leerlauf ca. 15–25 W, Betrieb ca. 50 W und 95–110 W | Standby-Niveau auf der Schwelle |
+| 17 | 6 | television site | 109.970 (≈ 170/Tag) | Standby ca. 15–25 W, Betrieb ca. 50–100 W | Standby-Niveau auf der Schwelle |
+| 16 | 7 | computer site | 10.611 (≈ 15/Tag) | dicht verteilt von 0 bis ca. 170 W, keine Lücke | keine Trennung zwischen Standby und Nutzung möglich |
+| 17 | 5 | computer site | 6.409 (≈ 9/Tag) | dicht verteilt von ca. 5 bis 190 W, keine Lücke | keine Trennung zwischen Standby und Nutzung möglich |
+| 10 | 7 | television site | 119 (ON) / 59 (OFF) | fast nie unter 15 W, dicht verteilt von ca. 20 bis 200 W, kaum Werte bei 0 W | fast immer „an"; Events nur an Datenlücken bzw. Nullwerten |
 
-- Verworfene Alternative: eigene Schwelle je Kanal (z. B. 50 W für diese drei). Würde die Daten erhalten, erfordert aber eine Ausnahmeliste von Schwellen. Bei Bedarf als spätere Verbesserung, falls die Dauerlast zu wenige Beispiele hat.
+- Verworfene Alternative: eigene Schwelle je Kanal (z. B. 50 W für die ersten drei). Würde Daten erhalten, erfordert aber eine Ausnahmeliste von Schwellen und hilft bei den Kanälen ohne Lücke nicht. Bei Bedarf als spätere Verbesserung.
 - Mikrowelle als Hochlast: erweitert die Vielfalt der Hochlast-Beispiele (ca. 1–3 kW), damit das Modell auf den eigenen Wasserkocher (≤ 2200 W) übertragbar ist. Optional zu prüfen: Training mit und ohne Mikrowelle vergleichen.
 - Unbekannte Namen werden als „unknown" markiert und ausgegeben (statt stillschweigend ausgeschlossen), damit keine Schreibvariante übersehen wird.
 - Ergebnis (180 Gerätekanäle in 20 Häusern), Verlauf der Ausschlüsse:
@@ -129,14 +134,15 @@ Status: **fest** (entschieden), **vorläufig** (Arbeitsannahme, kann sich änder
 | Lasttyp | Ursprünglich | Nach Hi-Fi-Ausschluss | Nach Einzelausschluss |
 |---|---|---|---|
 | Kurze Hochlast | 42 | 42 | 42 |
-| Dauerlast | 39 | 34 | 31 |
+| Dauerlast | 39 | 34 | 28 |
 | Motorlast | 36 | 36 | 36 |
-| Ausgeschlossen | 63 | 68 | 71 |
+| Ausgeschlossen | 63 | 68 | 74 |
 
 - Befunde für später:
   - Häuser 1 und 16 haben keinen Hochlast-Kanal → relevant für die Aufteilung in Training und Test.
-  - Haus 12: Toaster und Fernseher laut ReadMe „Nothing Recorded" → 0 Events; Wasserkocher nur 13 Events.
-  - Haus 7, Kanal 3 (Gefriergerät 2): Gerätewechsel am 23.11.2013 laut ReadMe; noch nicht berücksichtigt.
+  - Haus 12: Toaster und Fernseher laut ReadMe „Nothing Recorded" → 0 Events; Wasserkocher nur 13 Events. Haus 13, Kanal 7 (Mikrowelle) nur 8 Events.
+  - Gerätewechsel laut ReadMe noch nicht berücksichtigt, z. B. Haus 7 Kanal 3 (23.11.2013), Haus 10 Kanal 2 (17.10.2014; im Histogramm ein unerwartetes Niveau bei ca. 60 W, das die 500-W-Schwelle aber nicht berührt).
+  - Haus 16, Fernseher: Standby bei ca. 5–15 W, die 15-W-Schwelle liegt am oberen Rand dieser Gruppe; eine Schwelle um 40 W wäre sauberer. Ereigniszahl (2.573, ≈ 4/Tag) plausibel, daher vorerst belassen.
 
 ## E16 Event-Definition im Gerätekanal: Zustandswechsel statt Einzelsprung – vorläufig
 - Befund aus src/count_events_per_channel.py (Haus 2, 8-s-Raster, Sprungschwelle 30 W): ON- und OFF-Zahlen pro Kanal passen nicht zusammen, obwohl jedes Einschalten ein Ausschalten haben muss.
@@ -154,7 +160,7 @@ Status: **fest** (entschieden), **vorläufig** (Arbeitsannahme, kann sich änder
   - Schwankungen während des Betriebs (ca. ±30–50 W bei 2,6 kW) überschreiten die Schwelle und zählen als zusätzliche ON- und OFF-Events.
   - Das Ausschalten verläuft in zwei Schritten (ca. 2.630 W → 40 W → 0 W); beide Schritte zählen als OFF.
 - Folgerung: Ein fester Einzelsprung-Schwellwert ist für die Labelerzeugung ungeeignet.
-- **Definition:** Ein Gerät ist „an", wenn seine Leistung über einer Einschaltschwelle liegt. Ein Event ist ein Wechsel dieses Zustands (aus → an = ON, an → aus = OFF). Schwankungen während des Betriebs und mehrstufiges Ausschalten erzeugen dann genau ein Event. Umgesetzt als Funktion `detect_events` in src/detect_events_house.py.
+- **Definition:** Ein Gerät ist „an", wenn seine Leistung über einer Einschaltschwelle liegt. Ein Event ist ein Wechsel dieses Zustands (aus → an = ON, an → aus = OFF). Schwankungen während des Betriebs und mehrstufiges Ausschalten erzeugen dann genau ein Event. Umgesetzt als Funktion `detect_events` in src/event_utils.py.
 - **„An" bedeutet „in Benutzung", Standby zählt als „aus".** Begründung:
   - Für die Person im Haushalt ist relevant, dass ein Gerät benutzt wird (F1), nicht dass es in Standby wechselt.
   - Standby-Wechsel (wenige Watt) gehen im Gesamtsignal des Hauses unter, das ständig um mehrere zehn Watt schwankt; solche Labels könnte das Modell nicht lernen.
@@ -185,19 +191,93 @@ Status: **fest** (entschieden), **vorläufig** (Arbeitsannahme, kann sich änder
 | Wasserkocher | Hochlast | 500 W | 3.529 | 3.527 | 5 |
 
 - Robustheit: Die Erhöhung der Hochlast-Schwelle von 200 auf 500 W verändert die Zahlen nur um 0,3 % (Wasserkocher), 1,8 % (Mikrowelle) und 4,8 % (Toaster). Die Events hängen also kaum von der genauen Schwelle ab, solange sie in der Lücke liegt.
-- **Ergebnis aller Häuser** (src/detect_events_house.py, 109 relevante Kanäle in 20 Häusern, gespeichert in data/processed/event_counts.csv):
+- **Ergebnis aller Häuser** (src/detect_events_house.py, 106 relevante Kanäle in 20 Häusern, gespeichert in data/processed/event_counts.csv):
 
 | Lasttyp | Kanäle | ON-Events | Anteil | ≈ ON je Kanal |
 |---|---|---|---|---|
-| Motorlast | 36 | 372.180 | 72 % | 10.300 |
-| Kurze Hochlast | 42 | 78.998 | 15 % | 1.900 |
-| Dauerlast | 31 | 63.214 | 12 % | 2.000 |
+| Motorlast | 36 | 372.180 | 75 % | 10.300 |
+| Kurze Hochlast | 42 | 78.998 | 16 % | 1.900 |
+| Dauerlast | 28 | 46.075 | 9 % | 1.650 |
 
-- Vor dem Einzelausschluss (E15) hatte die Dauerlast 429.829 ON-Events; 85 % davon stammten aus drei flackernden Kanälen.
-- Klassenbalance: Motorlast dominiert deutlich (ca. 5- bis 6-mal so viele Events wie die anderen Klassen), weil Kompressoren mehrmals pro Stunde schalten. Beim Training zu berücksichtigen (z. B. Gewichtung oder Unterabtastung der Motorlast).
-- ON und OFF wechseln sich innerhalb eines zusammenhängenden Abschnitts ab. Über lange Ausfälle hinweg kann ein Wechsel verloren gehen, daher weichen ON und OFF um einige Events ab.
-- Noch auffällig, aber nicht blockierend: Haus 10 Fernseher (119 ON / 59 OFF, einzige deutliche Abweichung); Haus 16 und 17 Computer (10.611 bzw. 6.409 ON, ca. 9–15 pro Tag, möglicherweise leichtes Flackern).
+- Entwicklung der Dauerlast-Events: 429.829 (vor Einzelausschluss) → 63.214 (nach Ausschluss der drei Standby-Kanäle) → 46.075 (nach Ausschluss der Kanäle ohne Lücke bzw. ohne Aus-Zustand). Die beiden letzten Schritte entfernten zusammen ca. 89 % der ursprünglichen Dauerlast-Events, die fast alle Schein-Events waren.
+- Klassenbalance: Motorlast dominiert deutlich (ca. 5- bis 8-mal so viele Events wie die anderen Klassen), weil Kompressoren mehrmals pro Stunde schalten. Beim Training zu berücksichtigen (z. B. Gewichtung oder Unterabtastung der Motorlast).
+- ON und OFF wechseln sich innerhalb eines zusammenhängenden Abschnitts ab. Über lange Ausfälle hinweg kann ein Wechsel verloren gehen, daher weichen ON und OFF um einige Events ab. Nach den Ausschlüssen gibt es keine auffällige Abweichung mehr.
 - Offen: Mindestdauer für An- und Aus-Phasen; Umgang mit Gerätewechseln laut ReadMe.
+
+## E17 Aufbau des Event-Datensatzes – vorläufig (erste Version)
+- Umgesetzt in src/build_event_dataset.py. Ergebnis: data/processed/events_dataset.npz (X, y) und data/processed/events_metadata.csv (Haus, Kanal, Zeitpunkt), jeweils in derselben Zeilenreihenfolge.
+- Prinzip: Der **Zeitpunkt** eines Events stammt aus dem Gerätekanal (Wahrheit), das **Fenster** aus dem Gesamtsignal `Aggregate` (das, was das Modell später auch auf dem ESP32 sieht). Gerätekanäle dienen nur der Labelerzeugung.
+- Fenster: 6 Rasterpunkte vor dem Event, der Eventpunkt, 2 Punkte danach → 9 Werte (72 s) im 8-s-Raster, gleiche Lückenfüllung wie in E6. Begründung: Die Punkte davor zeigen das Grundniveau, sodass das Modell die Sprunghöhe relativ dazu bestimmen kann (gleicher Absolutwert kann je nach Grundlast einen großen oder kleinen Sprung bedeuten); mehrere Punkte mitteln Rauschen. 2 Punkte danach folgen aus N1 (E12).
+- Labels: Lasttyp und Richtung kombiniert, 6 Klassen (`high_load_on`, `high_load_off`, `continuous_load_on`, `continuous_load_off`, `motor_load_on`, `motor_load_off`), entsprechend F1.
+- Fenster werden verworfen, wenn sie nicht 9 Punkte haben (Anfang/Ende der Daten) oder eine Lücke (NaN) enthalten.
+- Gespeichert werden Rohwerte in Watt. Normalisierung (z. B. Abzug des Mittelwerts der Punkte vor dem Event, Skalierung) wird beim Training entschieden.
+- Ergebnis: 993.862 Fenster mit je 9 Werten. Verworfen: 554 von 994.416 Events (0,06 %).
+
+| Klasse | Fenster | Events (E16) | Verworfen |
+|---|---|---|---|
+| motor_load_on | 371.928 | 372.180 | 252 |
+| motor_load_off | 371.879 | 372.062 | 183 |
+| high_load_on | 78.970 | 78.998 | 28 |
+| high_load_off | 78.983 | 79.019 | 36 |
+| continuous_load_on | 46.044 | 46.075 | 31 |
+| continuous_load_off | 46.058 | 46.082 | 24 |
+
+- Klassenanteile: Motorlast 74,8 %, Hochlast 15,9 %, Dauerlast 9,3 %.
+- **Prüfung der Klassenprofile** (src/plot_class_profiles.py, reports/figures/class_profiles.png): pro Klasse Median und 25.–75. Perzentil der Fenster, jeweils nach Abzug des Mittelwerts der 6 Punkte vor dem Event.
+
+| Klasse | Median der Änderung bei 0 s / +8 s / +16 s | Befund |
+|---|---|---|
+| high_load_on | ca. +320 / +970 / +1.500 W | Richtung stimmt; Sprung im Gesamtsignal meist **1–2 Punkte nach** dem Event im Gerätekanal; bei 0 s im Median erst ein Teil des Sprungs |
+| high_load_off | ca. −420 / −940 / −1.330 W | wie oben, gespiegelt |
+| motor_load_on | ca. +57 / +68 / +72 W | Sprung überwiegend am Eventpunkt |
+| motor_load_off | ca. −37 / −45 / −49 W | Sprung überwiegend am Eventpunkt |
+| continuous_load_on | ca. +2 / +4 / +13 W | im Gesamtsignal kaum sichtbar, verspätet |
+| continuous_load_off | ca. −5 / −8 / −15 W | kaum sichtbar; Abfall beginnt teils schon vor dem Event |
+
+- Folgerungen:
+  - Die Labels haben die richtige Richtung (EIN nach oben, AUS nach unten) – die Pipeline ist grundsätzlich korrekt.
+  - **Zeitversatz:** Der Sprung im Gesamtsignal liegt häufig um 8–16 s später als im Gerätekanal, besonders bei Hochlast (vermutlich nicht synchronisierte Sensoren, E3). Bei nur 2 Punkten nach dem Eventpunkt enthält ein Teil der Fenster den Sprung nur teilweise oder gar nicht. → E18.
+  - **Dauerlast ist schwach:** Die typische Änderung im Gesamtsignal beträgt nur wenige bis ca. 15 W. Diese Klasse wird voraussichtlich am schwersten zu erkennen sein.
+- Weitere bekannte Einschränkung: Überlappende Events (zwei Geräte schalten innerhalb von 72 s) – ein Fenster mit zwei Sprüngen, aber nur ein Label. Häufigkeit noch zu bestimmen.
+
+## E18 Ausrichtung der Fenster am Sprung im Gesamtsignal – vorläufig: Toleranz ±2 Rasterpunkte
+- Problem (aus E17): Der Eventzeitpunkt aus dem Gerätekanal und der Sprung im Gesamtsignal fallen oft nicht zusammen.
+- Argument aus dem Systementwurf: Auf dem ESP32 gibt es keinen Gerätekanal. Das System muss einen Schaltvorgang am **Sprung im Gesamtsignal** erkennen (Exposé Kap. 3: „erkennt mögliche Schaltvorgänge") und das Fenster dort ausrichten. Die Trainingsfenster sollten deshalb genauso ausgerichtet sein wie im Betrieb.
+- **Prinzip:** Der Zeitpunkt aus dem Gerätekanal dient nur noch als **Label-Quelle**. Ankerpunkt ist der größte Sprung im Gesamtsignal (ΔP[i] = P[i] − P[i−1]) in passender Richtung (EIN: größter Anstieg, AUS: größter Abfall) innerhalb der Toleranz um den Eventzeitpunkt. Das Fenster aus E17 (6 Punkte davor, Anker, 2 danach) wird am Anker ausgerichtet. Damit beziehen sich die 2 Punkte nach dem Sprung (E12, N1) auf den tatsächlichen Sprung im Gesamtsignal.
+- **Messung des Versatzes** (src/inspect_event_offset.py, Ausgabe reports/event_offset.txt): Für jedes Event Position des größten Sprungs in passender Richtung innerhalb von ±3 Rasterpunkten. Gibt es keinen Wert in passender Richtung, zählt das Event als „kein Sprung". Ohne diese Prüfung würden Gleichstände (viele ΔP = 0, weil REFIT nur bei Änderung erfasst und Lücken aufgefüllt werden) von `argmax` als Versatz −3 gezählt.
+
+Anteil der Events je Versatz (in Rasterpunkten à 8 s):
+
+| Klasse | −3 | −2 | −1 | 0 | +1 | +2 | +3 | kein Sprung | in ±2 |
+|---|---|---|---|---|---|---|---|---|---|
+| motor_load_on | 2,0 % | 5,3 % | 10,1 % | 55,0 % | 12,8 % | 8,9 % | 1,9 % | 3,9 % | 92,1 % |
+| motor_load_off | 8,3 % | 15,0 % | 11,3 % | 40,7 % | 9,5 % | 8,2 % | 2,8 % | 4,4 % | 84,7 % |
+| high_load_on | 2,8 % | 4,3 % | 8,4 % | 37,9 % | 16,8 % | 23,1 % | 4,2 % | 2,5 % | 90,5 % |
+| high_load_off | 2,9 % | 4,7 % | 9,4 % | 38,7 % | 15,8 % | 22,1 % | 4,0 % | 2,4 % | 90,7 % |
+| continuous_load_on | 7,6 % | 10,7 % | 10,7 % | 27,0 % | 15,3 % | 18,8 % | 7,1 % | 2,8 % | 82,5 % |
+| continuous_load_off | 10,4 % | 14,9 % | 13,5 % | 25,7 % | 11,4 % | 14,9 % | 6,5 % | 2,7 % | 80,4 % |
+
+Median des gefundenen Sprungs:
+
+| Klasse | bei −3 | bei −2 | bei 0 | bei +3 |
+|---|---|---|---|---|
+| motor_load_on | +112 W | +120 W | +99 W | +121 W |
+| motor_load_off | −56 W | −59 W | −70 W | −40 W |
+| high_load_on | +1.234 W | +1.269 W | +1.968 W | +1.603 W |
+| high_load_off | −1.277 W | −1.293 W | −1.900 W | −1.516 W |
+| continuous_load_on | +9 W | +11 W | +51 W | +30 W |
+| continuous_load_off | −16 W | −31 W | −36 W | −17 W |
+
+- Befunde:
+  - Häufigster Versatz ist bei allen Klassen 0, die Streuung ist aber breit. Bei Hochlast liegen 39 % bei +1/+2 – das erklärt den nur teilweisen Sprung bei 0 s im Klassenprofil (E17).
+  - Motorlast AUS ist nach links verschoben (−2: 15 %, Median −59 W, also echte Sprünge): Das Gesamtsignal fällt, bevor der Gerätekanal die 30-W-Schwelle unterschreitet. Vermutete Ursache: Die Kompressorleistung fällt in mehreren Schritten, die Schwelle wird erst beim letzten kleinen Schritt unterschritten. Dauerlast AUS zeigt dasselbe Muster.
+  - Am Rand (±3) sind die gefundenen Sprünge bei Hochlast deutlich kleiner, bei Motorlast EIN größer als bei 0, bei Dauerlast EIN liegen sie bei −3/−2 auf Rauschniveau (9–11 W). Je weiter vom Event entfernt, desto häufiger gehört der gefundene Sprung zu einem anderen Gerät oder zum Rauschen.
+  - 2,4–4,4 % der Events haben keinen Sprung in passender Richtung, auch 2,4 % der Hochlast-Events (> 500 W müssten sichtbar sein). Vermutung: Ausfälle des Gesamtsignals von 24–120 s, die flach aufgefüllt wurden (E6). Nicht weiter untersucht.
+- **Entscheidung: Toleranz ±2 Rasterpunkte (±16 s).** Erfasst 80–92 % der Events jeder Klasse einschließlich der echten −2-Sprünge bei Motorlast AUS. ±3 brächte nur 7–17 Prozentpunkte mehr, überwiegend mit kleineren oder rauschgroßen Sprüngen. Falsche Labels wiegen schwerer als verlorene Beispiele; die Verluste betreffen vor allem die ohnehin überrepräsentierte Motorlast.
+- Verworfene Alternative: −1 … +2 (asymmetrisch, Annahme „Gesamtsignal hinkt hinterher"). Passt zu Hochlast, verliert aber 30 % von Motorlast AUS, deren Versatz in die Gegenrichtung zeigt.
+- Events ohne Sprung in passender Richtung innerhalb der Toleranz werden verworfen; der ESP32 würde dort ebenfalls keinen Schaltvorgang erkennen.
+- Offen: Mindestsprunghöhe für den Anker (vor allem Dauerlast, wo Anker teils auf Rauschen liegen); zwei Events mit demselben Anker (überlappende Events, E17).
+- Nächster Schritt: src/build_event_dataset.py mit Ankerung neu bauen, Klassenprofile erneut prüfen.
 
 ---
 
