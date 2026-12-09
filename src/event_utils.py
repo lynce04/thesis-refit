@@ -23,12 +23,13 @@ def detect_events(filled, threshold):
 
 import numpy as np
 ANCHOR_TOLERANCE = 2  # grid points searched around the appliance event (E18)
-
+MIN_JUMP_W = 15
 
 def find_anchor(delta_p, position, direction, tolerance=ANCHOR_TOLERANCE):
     """
     Return the position of the largest aggregate jump in the matching direction
-    within +/- tolerance grid points around position, or None if there is none.
+    within +/- tolerance grid points around position, or None if that jump is
+    smaller than MIN_JUMP_W.
     """
     start = position - tolerance
     end = position + tolerance + 1
@@ -42,11 +43,13 @@ def find_anchor(delta_p, position, direction, tolerance=ANCHOR_TOLERANCE):
     values = around.to_numpy()
     if direction == "on":
         best = np.argmax(values)
-        if values[best] <= 0:
+        if values[best] < MIN_JUMP_W:
             return None
     else:
         best = np.argmin(values)
-        if values[best] >= 0:
+        if values[best] > - MIN_JUMP_W:
             return None
 
     return int (start + best)
+
+

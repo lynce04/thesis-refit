@@ -82,13 +82,13 @@ for sheet_name in excel.sheet_names:
         load_type = "excluded"
         exclude_reason = excluded_channels[house_number, channel_num]
       else:
-        exclude_reason = " "  
+        exclude_reason = ""
       rows.append ({"house_number": house_number, 
                     "channel_num": channel_num,
                     "name": name, 
                     "load_type": load_type,
                     "note": row.get(4),
-                    "exclusde_reason" : exclude_reason,
+                    "exclude_reason": exclude_reason,
                    })
 table = pd.DataFrame(rows)
 
