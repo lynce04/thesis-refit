@@ -17,6 +17,7 @@ Status: **fest** (entschieden), **vorläufig** (Arbeitsannahme, kann sich änder
 - Bekannte Einschränkung: Kühl- und Gefriergeräte schalten zyklisch selbst, der Ventilator wird von Hand geschaltet. Gleicher Lasttyp, anderes zeitliches Verhalten. Wird in der Evaluation diskutiert (entfällt, falls E14 umgesetzt wird).
 - Das Modell gibt nur Lasttyp und Richtung aus, nicht das konkrete Gerät. Im Praxistest ist jedem Lasttyp genau ein Gerät zugeordnet, sodass die Webseite über eine einfache Zuordnungstabelle den Gerätenamen anzeigen kann. Einschränkung: Zwei Geräte desselben Lasttyps an derselben Messsteckdose sind nicht unterscheidbar.
 - Verworfene Alternative: Geräteklassen mit Nachtraining auf eigenen Daten (widerspricht „eigene Daten nicht zum Training").
+- Hinweis: Die Testgeräte für den Praxistest werden voraussichtlich angepasst (E14: Gefriergerät statt Ventilator, E22: Fernseher statt Monitor; Messwerte in E23). Die Lasttypen bleiben gleich.
 
 ## E3 Datensatzversion und Metadaten – fest
 - REFIT, bereinigte Version (CLEAN_REFIT_081116), Dateien in data/raw/ (nicht in Git).
@@ -59,55 +60,84 @@ Status: **fest** (entschieden), **vorläufig** (Arbeitsannahme, kann sich änder
 - Fenstergrößen sind bei allen Rastern klein (z. B. 2 min = 20 Punkte bei 6 s, 15 bei 8 s), RAM auf dem ESP32 ist hier kein entscheidendes Kriterium.
 - Vorläufige Wahl 8 s: Kompromiss zwischen Sprungverlust (8,5 %) und aufgefüllten Werten (15,1 %); entspricht dem nominellen REFIT-Takt (ca. 8 s) und liegt nahe am häufigsten Abstand (7 s).
 - Einschränkung: Gezählt werden Sprünge zwischen Nachbarpunkten, nicht echte Geräteereignisse. Ein Schaltvorgang kann sich über mehrere Zeilen verteilen, und kurze Spitzen unter einem Rasterabstand gehen auf groben Rastern verloren.
+- Folge (bestätigt durch eigene Messungen, E23): Vorgänge, die kürzer als ein Rasterabstand sind (z. B. ein Fernseher, der nach 7 s wieder ausgeschaltet wird, oder die 2-s-Anlaufspitze eines Kompressors), können im 8-s-Raster ganz verschwinden oder nur zufällig erfasst werden.
 - Erneut prüfen, sobald Labels vorliegen: welche Lasttypen verlieren auf welchem Raster Events.
 
-## E8 Abtastung der Shelly – vorläufig
-- In der offiziellen API-Doku keine einstellbare Meldeperiode gefunden.
-- Der ESP32 fragt `Switch.GetStatus` (Feld `apower`) mit festem Timer im gewählten Raster ab.
-- Offen: interne Aktualisierungsrate von `apower` → früh messen (einige Minuten lang jede Sekunde abfragen).
+## E8 Shelly: Einrichtung und Aktualisierungsrate – Befund: mindestens 1 Messwert pro Sekunde
+- Gerät: Shelly Plug M Gen3, Modell `S3PL-30110EU`, Firmware `2.1.99-plugmg3prod1` (fw_id 20260724-091254/g5c1988a). Ein Update auf 2.2.0 wurde angestoßen, aber nicht installiert. Die Version bleibt während aller Messungen unverändert.
+- **Konfiguration** (eingerichtet am 11.12.2026, über die lokale RPC-Schnittstelle geprüft):
+  - Cloud aus, eigener WLAN-Zugangspunkt aus, Bluetooth-Steuerung aus, MQTT aus, ausgehender WebSocket aus, Matter aus → keine Messdaten verlassen das lokale Netz (N8a).
+  - Relais an; Einschaltverhalten nach Stromausfall `restore_last` (vorher `off`; wichtig, damit z. B. das Gefriergerät nach einem Stromausfall wieder Strom bekommt).
+  - Feste IP-Adresse 192.168.178.83 über den Router.
+  - Kein Gerätepasswort (vorerst; vereinfacht die Abfrage-Skripte).
+  - Zeitsynchronisation über `time.cloudflare.com`: Die Shelly holt nur die Uhrzeit aus dem Internet und sendet keine Messdaten → vereinbar mit N8a.
+- Der ESP32 fragt `Switch.GetStatus` (Feld `apower`) mit festem Timer im gewählten Raster ab. In der API-Doku keine einstellbare Meldeperiode gefunden.
+- **Messung der Aktualisierungsrate** (src/measure_shelly_rate.py, 1 Abfrage pro Sekunde):
+
+| Lauf | Last | Dauer | Abfragen mit Antwort | Wertänderungen | Abstand zwischen Änderungen: min / Median / max | Ausfälle |
+|---|---|---|---|---|---|---|
+| 1 | Monitor | 300 s | 300 | 99 | 1 s / 1 s / 20 s | – (ohne Fehlerbehandlung) |
+| 2 | Monitor | 300 s | 300 | 123 | 1 s / 2 s / 19 s | 0 |
+| 3 | Fernseher, mit Schaltvorgängen | 300 s | 295 | 69 | 1 s / 1 s / 60 s | 2 Abfragen |
+| 4 | Wasserkocher | 300 s | 300 | 107 | 1 s / 1 s / 5 s | 0 |
+| 5 | Gefriergerät | 3.600 s | 3.421 | – | – | 1 Lücke von 175 s, 1 von 3 s |
+
+  - Der Wert ändert sich teils im Sekundenabstand → die Shelly misst **mindestens einmal pro Sekunde**. Für das 8-s-Raster mehr als ausreichend.
+  - Längere Abstände entstehen, weil die Last konstant ist (Anzeigeauflösung 0,1 W), nicht weil keine neue Messung vorliegt.
+  - Ob die Shelly schneller als 1 Hz aktualisiert, ist mit 1 Abfrage pro Sekunde nicht prüfbar; für uns unerheblich.
+- **Zuverlässigkeit:**
+  - Einzelne Abfragen bleiben ohne Antwort (2 von 295 in Lauf 3). Ein früherer Lauf ohne Fehlerbehandlung brach dadurch mit `TimeoutError` ab.
+  - In Lauf 5 war die Shelly ca. 3 Minuten nicht erreichbar (13:25:58 → 13:28:52). Die Shelly hat nicht neu gestartet (Laufzeit danach ca. 3 h ohne Unterbrechung) und hatte guten Empfang (−35 dBm) → Ursache vermutlich WLAN von Laptop oder Router.
+  - Folge: Jeder Abfrage-Code (Skripte und später der ESP32) muss fehlende Antworten abfangen; im Praxistest werden Ausfälle protokolliert und in der Evaluation berücksichtigt.
+  - Skript angepasst: Fehlerbehandlung (`try/except requests.RequestException`, Zähler `failed`) und sofortiges Speichern jedes Messwerts in die CSV-Datei (bei Abbruch gehen keine Daten verloren).
 - Option für Aufgabe 2: `aenergy.by_minute` liefert die Energie je abgeschlossener Minute.
 
 ## E9 Code-Konventionen – fest
 - Python mit venv, Abhängigkeiten in requirements.txt, Repository `thesis-refit`, Daten und venv per .gitignore ausgeschlossen.
 - Zugangsdaten (z. B. WLAN-Passwort für den ESP32) liegen in Dateien, die per .gitignore ausgeschlossen sind (`.env`, `secrets.h`).
 - Alle Namen im Code (Variablen, Funktionen, Spalten, Ausgabetexte) auf Englisch.
-- Gemeinsam genutzte Einstellungen (Raster, Füllgrenze, Einschaltschwellen) und Funktionen (`to_grid`, `detect_events`) stehen nur in src/event_utils.py und werden von den Skripten importiert. So nutzen alle Skripte garantiert dieselben Werte.
+- Gemeinsam genutzte Einstellungen (Raster, Füllgrenze, Einschaltschwellen, Anker-Toleranz `ANCHOR_TOLERANCE`, Mindestsprung `MIN_JUMP_W`) und Funktionen (`to_grid`, `detect_events`, `find_anchor`) stehen nur in src/event_utils.py und werden von den Skripten importiert. So nutzen alle Skripte garantiert dieselben Werte.
+- Bekannte Abweichung (vor dem Training zu beheben): Ältere Skripte (detect_events.py, detect_events_house.py, count_events_per_channel.py, plot_power_histograms.py, plot_event.py) enthalten noch eigene Kopien von Raster, Füllgrenze, Schwellen bzw. `detect_events`; detect_events.py nutzt noch die alte 200-W-Schwelle. Die Hauptpipeline muss vollständig auf event_utils.py zugreifen (N10, Reproduzierbarkeit).
+- Textdateien (requirements.txt, Ausgaben in reports/) als UTF-8 speichern. In Windows PowerShell erzeugt `>` UTF-16; stattdessen `| Out-File -Encoding utf8` verwenden.
+- Eigene Messdaten (Shelly) liegen in data/raw/ (z. B. tv.csv, kettle.csv, freezer.csv) und werden nicht committet (N8a).
 
 ## E10 Sprache und Format der Arbeit – fest
 - Die Arbeit wird auf Deutsch geschrieben, in LaTeX (Vorlage HTW-Thesis). Dieses Protokoll ebenfalls auf Deutsch, der Code bleibt englisch (E9).
 
 ## E11 Hardware – geliefert
 - Mikrocontroller: ESP32-S3-DevKitC-1 N16R8 (Nachbau von diymore, 2 Stück): 16 MB Flash, 8 MB PSRAM.
-- Messsteckdose: Shelly Plug M Gen3 (2 Stück), EU-Version für Schuko/Typ-F-Steckdosen, 220–240 V, max. 13 A / 3000 W (ohmsche Last), lokale HTTP-Schnittstelle.
+- Messsteckdose: Shelly Plug M Gen3 (2 Stück), EU-Version für Schuko/Typ-F-Steckdosen, 220–240 V, max. 13 A / 3000 W (ohmsche Last), lokale HTTP-Schnittstelle. Einrichtung und Firmware: E8.
 - Folgerungen für den Messaufbau:
-  - Die Summe der Testgeräte muss deutlich unter 3000 W bleiben → Wasserkocher mit höchstens ca. 2200 W wählen.
-  - Der Monitor braucht ein Eingangssignal (z. B. Laptop), sonst geht er in Standby und liefert keine Dauerlast.
+  - Die Summe der Testgeräte muss deutlich unter 3000 W bleiben → Wasserkocher mit höchstens ca. 2200 W wählen. Gemessen: 2.085 W (E23) ✓.
   - Die Testgeräte hängen über eine Mehrfachsteckdose an einer Messsteckdose.
+  - Fremde Geräte (z. B. Fire-TV-Stick des Fernsehers) an eine separate Steckdose, nicht hinter die Messsteckdose.
 - Offen: Begründung der Hardwahl gegenüber Alternativen im Kapitel Technologieauswahl.
 
 ## E12 Eventfenster: Punkte nach dem Sprung – vorläufig: höchstens 2
 - Folgt aus N1 (Meldezeit ≤ 30 s): bei 8-s-Raster und 5-s-Webseitenaktualisierung ergibt n = 2 im ungünstigsten Fall 29 s, n = 3 schon 37 s.
 - Punkte **vor** dem Sprung kosten keine Wartezeit und können frei ergänzt werden (z. B. als Grundlast-Referenz).
-- Offen: Ob 2 Punkte nach dem Sprung zur Unterscheidung der Lasttypen ausreichen, wird experimentell geprüft: Klassifikator mit n = 1, 2, 3, 4 trainieren und Macro-F1 vergleichen. Bringt n = 3 oder 4 einen deutlichen Gewinn, wird N1 neu abgewogen.
+- Seit E18 zählen die Punkte ab dem Sprung im Gesamtsignal (Anker), nicht ab dem Event im Gerätekanal. Das entspricht dem Betrieb auf dem ESP32.
+- Offen: Ob 2 Punkte nach dem Sprung zur Unterscheidung der Lasttypen ausreichen, wird experimentell geprüft: Klassifikator mit n = 1, 2, 3, 4 trainieren und Macro-F1 vergleichen. Bringt n = 3 oder 4 einen deutlichen Gewinn, wird N1 neu abgewogen. Besonders relevant für Dauerlast vs. Motorlast, deren Sprünge ähnlich groß sind (E23).
 
 ## E13 Übertragung zur Webseite – offen
 - Die Webseite lädt einmal und holt danach nur kleine JSON-Daten nach, statt die ganze Seite neu zu laden.
 - Varianten: Abfrage im festen Intervall (≤ 5 s, Polling) oder Push vom ESP32 (Server-Sent Events / WebSocket), bei dem die Wartezeit der Webseite praktisch entfällt.
 - Wird in der Technologieauswahl entschieden.
 
-## E14 Motorlast im Praxistest: Gefriergerät statt Ventilator – offen (mit Betreuer abzustimmen)
+## E14 Motorlast im Praxistest: Gefriergerät statt Ventilator – offen (mit Betreuer abzustimmen, zusammen mit E22)
 - Vorschlag: Der Ventilator wird im Praxistest durch ein Gefriergerät ersetzt.
 - Begründung:
-  - Der Ventilator liegt in der Leistung zu nah am Monitor (beide voraussichtlich einige zehn Watt); die beiden Lasttypen wären im Praxistest kaum unterscheidbar. Ein Gefrierkompressor liegt voraussichtlich deutlich höher.
-  - Gefriergeräte kommen in vielen REFIT-Häusern vor (Häuser 1, 3, 4, 6, 7, 8, 10, 17, 18, 20), Ventilatoren nur in einem (Haus 2). Der Praxistest prüft damit einen Lasttyp, den das Modell tatsächlich gelernt hat.
+  - Ein Ventilator zieht voraussichtlich nur einige zehn Watt; kleine Sprünge sind durch den Mindestsprung von 15 W (E20) gefährdet (vgl. Monitor in E22). Das Gefriergerät springt gemessen um ca. +70 W / −51 W (E23).
+  - Gefriergeräte kommen in vielen REFIT-Häusern vor (Häuser 1, 3, 4, 6, 7, 8, 10, 17, 18, 20), Ventilatoren nur in einem (Haus 2). Der Praxistest prüft damit einen Lasttyp, den das Modell tatsächlich gelernt hat. Die gemessenen Sprünge liegen in der Größenordnung von REFIT-Motorlast (Median EIN 102 W, AUS 77 W, E20).
   - Das Gefriergerät schaltet selbstständig im Takt und liefert ein natürliches Normalprofil für die Anomalieerkennung (Aufgabe 2).
   - Die Einschränkung aus E2 (selbstständiges vs. manuelles Schalten) entfällt.
-- Folge: Die Schaltzeitpunkte des Gefriergeräts werden über die zweite Messsteckdose direkt vor dem Gerät automatisch erfasst; Wasserkocher und Monitor werden manuell protokolliert.
-- Noch zu prüfen: Leistungsangabe des Gefriergeräts, ob „No Frost" (Abtauheizung), Aufstellort (alle drei Geräte müssen an dieselbe Messsteckdose).
+- Gerät: Bomann-Gefriertruhe (Deckel oben). Am Gerät nur ein Chargenaufkleber (Batch BAEKA, 32KHS305060), kein lesbares Typenschild mit Leistungsangabe → Leistung durch Messung bestimmt (E23). Keine Abtauheizung (No Frost) beobachtet.
+- Folge: Die Schaltzeitpunkte des Gefriergeräts werden über die zweite Messsteckdose direkt vor dem Gerät automatisch erfasst; Wasserkocher und Dauerlast-Gerät werden manuell protokolliert.
+- Noch zu prüfen: Aufstellort (alle drei Geräte müssen an dieselbe Messsteckdose bzw. Mehrfachsteckdose); Ventilator zum Vergleich messen, falls vorhanden.
 - Bei Zustimmung: „Ventilator" überall durch „Gefriergerät" ersetzen (Exposé-Bezug, E2, Anforderungen R4).
 
 ## E15 Zuordnung der REFIT-Geräte zu Lasttypen – fest
-- Umgesetzt in src/build_channel_map.py, Ergebnis in data/processed/channel_map.csv (eine Zeile pro Kanal: Haus, Kanal, bereinigter Name, Lasttyp, Notiz, Ausschlussgrund).
+- Umgesetzt in src/build_channel_map.py, Ergebnis in data/processed/channel_map.csv (eine Zeile pro Kanal: Haus, Kanal, bereinigter Name, Lasttyp, Notiz, Ausschlussgrund in der Spalte `exclude_reason`, leer wenn nicht ausgeschlossen).
 - Namensbereinigung: alles ab „(" abschneiden, Leerzeichen am Rand entfernen, Kleinschreibung, Bindestrich → Leerzeichen. 34 verschiedene bereinigte Namen.
 - Zuordnung nach Gerätename:
   - Kurze Hochlast: Wasserkocher, Toaster, Mikrowelle.
@@ -202,16 +232,20 @@ Status: **fest** (entschieden), **vorläufig** (Arbeitsannahme, kann sich änder
 - Entwicklung der Dauerlast-Events: 429.829 (vor Einzelausschluss) → 63.214 (nach Ausschluss der drei Standby-Kanäle) → 46.075 (nach Ausschluss der Kanäle ohne Lücke bzw. ohne Aus-Zustand). Die beiden letzten Schritte entfernten zusammen ca. 89 % der ursprünglichen Dauerlast-Events, die fast alle Schein-Events waren.
 - Klassenbalance: Motorlast dominiert deutlich (ca. 5- bis 8-mal so viele Events wie die anderen Klassen), weil Kompressoren mehrmals pro Stunde schalten. Beim Training zu berücksichtigen (z. B. Gewichtung oder Unterabtastung der Motorlast).
 - ON und OFF wechseln sich innerhalb eines zusammenhängenden Abschnitts ab. Über lange Ausfälle hinweg kann ein Wechsel verloren gehen, daher weichen ON und OFF um einige Events ab. Nach den Ausschlüssen gibt es keine auffällige Abweichung mehr.
-- Offen: Mindestdauer für An- und Aus-Phasen; Umgang mit Gerätewechseln laut ReadMe.
+- Hinweis: event_counts.csv zählt die Schaltvorgänge in den Gerätekanälen, nicht die Trainingsbeispiele. Wie viele Events zu Fenstern werden, steht im Datenfluss in E20.
+- **Zeitliche Genauigkeit (Befund aus E18):** Der Eventzeitpunkt ist als Überschreiten der Einschaltschwelle definiert. Bei mehrstufigem Ausschalten kann er 1–2 Rasterpunkte nach dem größten Leistungsabfall liegen (sichtbar am nach links verschobenen Versatz bei Motorlast AUS). Für die Labelerzeugung reicht diese Genauigkeit, weil die genaue Fensterposition seit E18 aus dem Gesamtsignal bestimmt wird.
+- **Flackern innerhalb eines Kanals (Befund aus E19):** Bei Dauerlast stammen 77–87 % der doppelt vergebenen Anker aus demselben Kanal. Das Gerät pendelt kurz um die Schwelle und erzeugt dadurch zusätzliche AUS/EIN-Paare. Eine Mindestdauer für An- und Aus-Phasen würde das beheben (siehe Offen).
+- Offen: Mindestdauer für An- und Aus-Phasen (Flackern, siehe oben); Umgang mit Gerätewechseln laut ReadMe.
 
-## E17 Aufbau des Event-Datensatzes – vorläufig (erste Version)
-- Umgesetzt in src/build_event_dataset.py. Ergebnis: data/processed/events_dataset.npz (X, y) und data/processed/events_metadata.csv (Haus, Kanal, Zeitpunkt), jeweils in derselben Zeilenreihenfolge.
-- Prinzip: Der **Zeitpunkt** eines Events stammt aus dem Gerätekanal (Wahrheit), das **Fenster** aus dem Gesamtsignal `Aggregate` (das, was das Modell später auch auf dem ESP32 sieht). Gerätekanäle dienen nur der Labelerzeugung.
-- Fenster: 6 Rasterpunkte vor dem Event, der Eventpunkt, 2 Punkte danach → 9 Werte (72 s) im 8-s-Raster, gleiche Lückenfüllung wie in E6. Begründung: Die Punkte davor zeigen das Grundniveau, sodass das Modell die Sprunghöhe relativ dazu bestimmen kann (gleicher Absolutwert kann je nach Grundlast einen großen oder kleinen Sprung bedeuten); mehrere Punkte mitteln Rauschen. 2 Punkte danach folgen aus N1 (E12).
+## E17 Aufbau des Event-Datensatzes – erste Version, Fensterposition durch E18 ersetzt
+- Hinweis: Die Zahlen und Klassenprofile in diesem Abschnitt beziehen sich auf die erste Version (Fenster am Event im Gerätekanal). Sie bleiben als Vergleich für E18 erhalten.
+- Umgesetzt in src/build_event_dataset.py. Ergebnis: data/processed/events_dataset.npz (X, y) und data/processed/events_metadata.csv, jeweils in derselben Zeilenreihenfolge.
+- Prinzip: Das **Label** stammt aus dem Gerätekanal (Wahrheit), das **Fenster** aus dem Gesamtsignal `Aggregate` (das, was das Modell später auch auf dem ESP32 sieht). Gerätekanäle dienen nur der Labelerzeugung.
+- Fenster: 6 Rasterpunkte vor dem Bezugspunkt, der Bezugspunkt, 2 Punkte danach → 9 Werte (72 s) im 8-s-Raster, gleiche Lückenfüllung wie in E6. Begründung: Die Punkte davor zeigen das Grundniveau, sodass das Modell die Sprunghöhe relativ dazu bestimmen kann (gleicher Absolutwert kann je nach Grundlast einen großen oder kleinen Sprung bedeuten); mehrere Punkte mitteln Rauschen. 2 Punkte danach folgen aus N1 (E12).
 - Labels: Lasttyp und Richtung kombiniert, 6 Klassen (`high_load_on`, `high_load_off`, `continuous_load_on`, `continuous_load_off`, `motor_load_on`, `motor_load_off`), entsprechend F1.
 - Fenster werden verworfen, wenn sie nicht 9 Punkte haben (Anfang/Ende der Daten) oder eine Lücke (NaN) enthalten.
-- Gespeichert werden Rohwerte in Watt. Normalisierung (z. B. Abzug des Mittelwerts der Punkte vor dem Event, Skalierung) wird beim Training entschieden.
-- Ergebnis: 993.862 Fenster mit je 9 Werten. Verworfen: 554 von 994.416 Events (0,06 %).
+- Gespeichert werden Rohwerte in Watt. Normalisierung (z. B. Abzug des Mittelwerts der Punkte vor dem Sprung, Skalierung) wird beim Training entschieden.
+- Ergebnis erste Version: 993.862 Fenster mit je 9 Werten. Verworfen: 554 von 994.416 Events (0,06 %).
 
 | Klasse | Fenster | Events (E16) | Verworfen |
 |---|---|---|---|
@@ -223,7 +257,7 @@ Status: **fest** (entschieden), **vorläufig** (Arbeitsannahme, kann sich änder
 | continuous_load_off | 46.058 | 46.082 | 24 |
 
 - Klassenanteile: Motorlast 74,8 %, Hochlast 15,9 %, Dauerlast 9,3 %.
-- **Prüfung der Klassenprofile** (src/plot_class_profiles.py, reports/figures/class_profiles.png): pro Klasse Median und 25.–75. Perzentil der Fenster, jeweils nach Abzug des Mittelwerts der 6 Punkte vor dem Event.
+- **Prüfung der Klassenprofile** (src/plot_class_profiles.py, reports/figures/class_profiles_unanchored.png, erzeugt mit Datensatz-Version 1, im Git-Verlauf reproduzierbar): pro Klasse Median und 25.–75. Perzentil der Fenster, jeweils nach Abzug des Mittelwerts der 6 Punkte vor dem Event.
 
 | Klasse | Median der Änderung bei 0 s / +8 s / +16 s | Befund |
 |---|---|---|
@@ -238,12 +272,13 @@ Status: **fest** (entschieden), **vorläufig** (Arbeitsannahme, kann sich änder
   - Die Labels haben die richtige Richtung (EIN nach oben, AUS nach unten) – die Pipeline ist grundsätzlich korrekt.
   - **Zeitversatz:** Der Sprung im Gesamtsignal liegt häufig um 8–16 s später als im Gerätekanal, besonders bei Hochlast (vermutlich nicht synchronisierte Sensoren, E3). Bei nur 2 Punkten nach dem Eventpunkt enthält ein Teil der Fenster den Sprung nur teilweise oder gar nicht. → E18.
   - **Dauerlast ist schwach:** Die typische Änderung im Gesamtsignal beträgt nur wenige bis ca. 15 W. Diese Klasse wird voraussichtlich am schwersten zu erkennen sein.
-- Weitere bekannte Einschränkung: Überlappende Events (zwei Geräte schalten innerhalb von 72 s) – ein Fenster mit zwei Sprüngen, aber nur ein Label. Häufigkeit noch zu bestimmen.
+- Überlappende Events (zwei Geräte schalten kurz nacheinander): → E19.
 
-## E18 Ausrichtung der Fenster am Sprung im Gesamtsignal – vorläufig: Toleranz ±2 Rasterpunkte
+## E18 Ausrichtung der Fenster am Sprung im Gesamtsignal – Prinzip fest, Toleranz vorläufig: ±2 Rasterpunkte
 - Problem (aus E17): Der Eventzeitpunkt aus dem Gerätekanal und der Sprung im Gesamtsignal fallen oft nicht zusammen.
 - Argument aus dem Systementwurf: Auf dem ESP32 gibt es keinen Gerätekanal. Das System muss einen Schaltvorgang am **Sprung im Gesamtsignal** erkennen (Exposé Kap. 3: „erkennt mögliche Schaltvorgänge") und das Fenster dort ausrichten. Die Trainingsfenster sollten deshalb genauso ausgerichtet sein wie im Betrieb.
-- **Prinzip:** Der Zeitpunkt aus dem Gerätekanal dient nur noch als **Label-Quelle**. Ankerpunkt ist der größte Sprung im Gesamtsignal (ΔP[i] = P[i] − P[i−1]) in passender Richtung (EIN: größter Anstieg, AUS: größter Abfall) innerhalb der Toleranz um den Eventzeitpunkt. Das Fenster aus E17 (6 Punkte davor, Anker, 2 danach) wird am Anker ausgerichtet. Damit beziehen sich die 2 Punkte nach dem Sprung (E12, N1) auf den tatsächlichen Sprung im Gesamtsignal.
+- **Prinzip:** Der Zeitpunkt aus dem Gerätekanal dient nur noch als **Label-Quelle** und grenzt den Suchbereich ein. Ankerpunkt ist der größte Sprung im Gesamtsignal (ΔP[i] = P[i] − P[i−1]) in passender Richtung (EIN: größter Anstieg, AUS: größter Abfall) innerhalb der Toleranz um den Eventzeitpunkt. Das Fenster (6 Punkte davor, Anker, 2 danach) wird am Anker ausgerichtet. Damit beziehen sich die 2 Punkte nach dem Sprung (E12, N1) auf den tatsächlichen Sprung im Gesamtsignal.
+- Umsetzung: Funktion `find_anchor` und Konstante `ANCHOR_TOLERANCE = 2` in src/event_utils.py (E9), verwendet in src/build_event_dataset.py. In den Metadaten stehen zusätzlich `event_time` (Gerätekanal), `anchor_time` (Fensterposition), `offset` (Anker minus Event in Rasterpunkten), `jump_w` (Sprunghöhe am Anker) und `label`.
 - **Messung des Versatzes** (src/inspect_event_offset.py, Ausgabe reports/event_offset.txt): Für jedes Event Position des größten Sprungs in passender Richtung innerhalb von ±3 Rasterpunkten. Gibt es keinen Wert in passender Richtung, zählt das Event als „kein Sprung". Ohne diese Prüfung würden Gleichstände (viele ΔP = 0, weil REFIT nur bei Änderung erfasst und Lücken aufgefüllt werden) von `argmax` als Versatz −3 gezählt.
 
 Anteil der Events je Versatz (in Rasterpunkten à 8 s):
@@ -268,24 +303,234 @@ Median des gefundenen Sprungs:
 | continuous_load_on | +9 W | +11 W | +51 W | +30 W |
 | continuous_load_off | −16 W | −31 W | −36 W | −17 W |
 
-- Befunde:
+- Befunde der Messung:
   - Häufigster Versatz ist bei allen Klassen 0, die Streuung ist aber breit. Bei Hochlast liegen 39 % bei +1/+2 – das erklärt den nur teilweisen Sprung bei 0 s im Klassenprofil (E17).
-  - Motorlast AUS ist nach links verschoben (−2: 15 %, Median −59 W, also echte Sprünge): Das Gesamtsignal fällt, bevor der Gerätekanal die 30-W-Schwelle unterschreitet. Vermutete Ursache: Die Kompressorleistung fällt in mehreren Schritten, die Schwelle wird erst beim letzten kleinen Schritt unterschritten. Dauerlast AUS zeigt dasselbe Muster.
+  - Motorlast AUS ist nach links verschoben (−2: 15 %, Median −59 W, also echte Sprünge): Das Gesamtsignal fällt, bevor der Gerätekanal die 30-W-Schwelle unterschreitet. Vermutete Ursache: Die Kompressorleistung fällt in mehreren Schritten, die Schwelle wird erst beim letzten kleinen Schritt unterschritten (siehe E16). Dauerlast AUS zeigt dasselbe Muster.
+  - Negative Versätze bei EIN-Events (−1: 8–10 %) zeigen, dass auch der Gerätezähler gelegentlich später meldet als der Hauszähler.
   - Am Rand (±3) sind die gefundenen Sprünge bei Hochlast deutlich kleiner, bei Motorlast EIN größer als bei 0, bei Dauerlast EIN liegen sie bei −3/−2 auf Rauschniveau (9–11 W). Je weiter vom Event entfernt, desto häufiger gehört der gefundene Sprung zu einem anderen Gerät oder zum Rauschen.
   - 2,4–4,4 % der Events haben keinen Sprung in passender Richtung, auch 2,4 % der Hochlast-Events (> 500 W müssten sichtbar sein). Vermutung: Ausfälle des Gesamtsignals von 24–120 s, die flach aufgefüllt wurden (E6). Nicht weiter untersucht.
-- **Entscheidung: Toleranz ±2 Rasterpunkte (±16 s).** Erfasst 80–92 % der Events jeder Klasse einschließlich der echten −2-Sprünge bei Motorlast AUS. ±3 brächte nur 7–17 Prozentpunkte mehr, überwiegend mit kleineren oder rauschgroßen Sprüngen. Falsche Labels wiegen schwerer als verlorene Beispiele; die Verluste betreffen vor allem die ohnehin überrepräsentierte Motorlast.
+- **Entscheidung: Toleranz ±2 Rasterpunkte (±16 s).** Erfasst den Großteil der Events jeder Klasse einschließlich der echten −2-Sprünge bei Motorlast AUS. ±3 brächte nur 7–17 Prozentpunkte mehr, überwiegend mit kleineren oder rauschgroßen Sprüngen. Falsche Labels wiegen schwerer als verlorene Beispiele; die Verluste betreffen vor allem die ohnehin überrepräsentierte Motorlast.
 - Verworfene Alternative: −1 … +2 (asymmetrisch, Annahme „Gesamtsignal hinkt hinterher"). Passt zu Hochlast, verliert aber 30 % von Motorlast AUS, deren Versatz in die Gegenrichtung zeigt.
 - Events ohne Sprung in passender Richtung innerhalb der Toleranz werden verworfen; der ESP32 würde dort ebenfalls keinen Schaltvorgang erkennen.
-- Offen: Mindestsprunghöhe für den Anker (vor allem Dauerlast, wo Anker teils auf Rauschen liegen); zwei Events mit demselben Anker (überlappende Events, E17).
-- Nächster Schritt: src/build_event_dataset.py mit Ankerung neu bauen, Klassenprofile erneut prüfen.
+- **Zwischenergebnis des Neuaufbaus** (ohne Mindestsprung, vor Bereinigung der gemeinsamen Anker): 946.482 Fenster.
+
+| Klasse | Erste Version (E17) | Mit Ankerung | Behalten | davon verworfen: kein Anker | ungültiges Fenster |
+|---|---|---|---|---|---|
+| motor_load_on | 371.928 | 354.960 | 95,4 % | 17.121 | 99 |
+| motor_load_off | 371.879 | 350.707 | 94,3 % | 21.258 | 97 |
+| high_load_on | 78.970 | 76.299 | 96,6 % | 2.686 | 13 |
+| high_load_off | 78.983 | 76.512 | 96,8 % | 2.494 | 13 |
+| continuous_load_on | 46.044 | 43.955 | 95,4 % | 2.109 | 11 |
+| continuous_load_off | 46.058 | 44.049 | 95,6 % | 2.020 | 13 |
+
+- Es blieben mehr Fenster als nach der Messung mit ±3 erwartet (80–92 %). Grund: Ohne Mindestsprung akzeptiert `find_anchor` jeden Anstieg bzw. Abfall, auch sehr kleine. Ein Teil der Anker lag dadurch auf Rauschen → gelöst in E20.
+- **Klassenprofile mit Ankerung** (Stand ohne Mindestsprung, nach Bereinigung E19; Vergleich mit E17; endgültige Profile mit 15 W in E20):
+
+| Klasse | Median bei 0 s vorher (E17) | Median bei 0 s / +8 s / +16 s mit Ankerung |
+|---|---|---|
+| high_load_on | +320 W | +1.751 / +1.695 / +1.590 W |
+| high_load_off | −420 W | −1.472 / −1.459 / −1.452 W |
+| motor_load_on | +57 W | +96 / +85 / +80 W |
+| motor_load_off | −37 W | −62 / −59 / −58 W |
+| continuous_load_on | +2 W | +29 / +21 / +20 W |
+| continuous_load_off | −5 W | −24 / −22 / −20 W |
+
+- Befunde der Klassenprofile:
+  - In allen sechs Klassen liegt der Sprung jetzt genau bei 0 s, die 6 Punkte davor sind flach (Median ≈ 0, schmales Band). **Die Ankerung erfüllt ihren Zweck.**
+  - Die Bereinigung der gemeinsamen Anker (E19) verändert die Profile kaum (z. B. Hochlast EIN 1.756 → 1.751 W). Sie entfernt also nur Kopien und unklare Fälle, ohne die Daten zu verzerren.
+  - Nach dem Sprung fällt der Median leicht ab. Zwei Ursachen: (1) Physik – Kompressoren ziehen beim Anlauf mehr Leistung (bestätigt am eigenen Gefriergerät: ca. 69 W nach dem Start, ca. 51 W vor dem Abschalten, E23), manche Hochlastgeräte takten oder schalten schnell wieder ab; (2) Auswahleffekt – weil der größte Sprung gewählt wird, wird bevorzugt ein Zeitpunkt gewählt, an dem zufälliges Rauschen den Sprung vergrößert; der nächste Punkt fällt zurück (Regression zur Mitte). Der Effekt war dort am stärksten, wo der echte Sprung klein ist (Dauerlast: −27 %). Bestätigt in E20: Nach Entfernen der Rauschanker sinkt der Abfall bei Dauerlast auf ca. −10 %.
+  - Hoch- und Motorlast EIN sind sauber (25. Perzentil bei 0 s ca. +950 W bzw. +50 W). Bei Dauerlast lag das 25. Perzentil bei 0 s nur bei ca. ±3 W → Rauschanker → E20.
+- Endgültiger Datensatz und Datenfluss: siehe E20.
+
+## E19 Gemeinsame Anker (überlappende Events) – vorläufig
+- Befund (src/inspect_shared_anchors.py, Datensatz ohne Mindestsprung, vor Bereinigung): 18.271 Anker werden von mehr als einem Event beansprucht (37.504 Fenster, 4 %). Zwei Events im selben Haus haben denselben Anker und damit **genau dasselbe Fenster** (gleiche 9 Werte).
+
+| Label-Kombination | anderer Kanal | gleicher Kanal | gesamt |
+|---|---|---|---|
+| motor_load_on + motor_load_on | 2.025 | 909 | 2.934 |
+| motor_load_off + motor_load_off | 2.165 | 764 | 2.929 |
+| high_load_on + high_load_on | 1.124 | 932 | 2.056 |
+| high_load_off + high_load_off | 895 | 1.123 | 2.018 |
+| continuous_load_on + continuous_load_on | 348 | 1.195 | 1.543 |
+| continuous_load_off + continuous_load_off | 172 | 1.173 | 1.345 |
+| high_load_on + motor_load_on | 1.344 | 0 | 1.344 |
+| high_load_off + motor_load_off | 1.113 | 0 | 1.113 |
+| continuous_load_on + motor_load_on | 869 | 0 | 869 |
+| continuous_load_off + motor_load_off | 848 | 0 | 848 |
+| continuous_load_on + high_load_on | 304 | 0 | 304 |
+| continuous_load_off + high_load_off | 228 | 0 | 228 |
+| Dreifach-Kombinationen (gleiches Label) | 150 | 45 | 195 |
+| **alle** | **12.089** | **6.182** | **18.271** |
+
+- Deutung:
+  - **Gleicher Kanal** (vor allem Dauerlast, 77–87 %): Flackern um die Schwelle. Das Gerät meldet EIN, kurz AUS, wieder EIN; beide EIN-Events finden denselben Sprung im Gesamtsignal (siehe E16, Mindestdauer).
+  - **Anderer Kanal, gleiches Label** (vor allem Motorlast, 69–74 %): Zwei Geräte desselben Lasttyps schalten innerhalb von ±16 s, z. B. zwei Kühlgeräte oder Wasserkocher und Toaster beim Frühstück. Bei Motorlast häufiger als zufällig zu erwarten; mögliche Ursachen (gemeinsames Anlaufen nach Stromausfall, Suche landet auf dem größeren der beiden Sprünge) nicht weiter untersucht.
+  - **Unterschiedliche Labels** (immer anderer Kanal, Plausibilitätsprüfung erfüllt): Zwei Geräte verschiedener Lasttypen schalten kurz nacheinander. Das Fenster zeigt einen Sprung, hat aber zwei verschiedene Labels; mindestens eines ist falsch, und aus dem Gesamtsignal ist nicht erkennbar, welches.
+- **Regel** (umgesetzt in src/build_event_dataset.py):
+  - Gleiche Labels → **ein Fenster behalten**, die Kopien verwerfen. Das Label ist richtig, egal welches Gerät den Sprung erzeugt hat. Kopien bringen keine neue Information und würden im Training und in der Evaluation doppelt zählen.
+  - Unterschiedliche Labels → **alle Fenster dieses Ankers verwerfen**, weil das richtige Label nicht bestimmbar ist.
+- Für die Regel ist es egal, ob die Events aus demselben oder aus verschiedenen Kanälen stammen; entscheidend ist nur, ob die Labels übereinstimmen.
+- Das zweite Event einer Kopie geht als eigenes Beispiel verloren. Das ist kein echter Verlust: Es hatte nie ein eigenes Fenster, beide Events zeigten auf denselben Sprung.
+- **Ergebnis:**
+
+| Stand | Kopien entfernt | Mehrdeutige Fenster entfernt | Fenster danach |
+|---|---|---|---|
+| ohne Mindestsprung | 13.484 | 10.887 | 922.111 |
+| mit Mindestsprung 15 W (E20, endgültig) | 11.397 | 10.622 | 803.052 |
+
+- Prüfung nach der Bereinigung: 0 Fenster teilen sich noch einen Anker.
+- Verworfene Alternative: Bei unterschiedlichen Labels das Label des größeren Geräts behalten. Wäre oft richtig, aber nicht prüfbar; ca. 1 % der Daten zu verwerfen ist vertretbar.
+- Einschränkung: Überlappende Events, deren Anker **nicht** identisch sind (z. B. zwei Sprünge 24 s auseinander im selben Fenster), werden nicht erkannt. Ihr Anteil ist unbekannt.
+
+## E20 Mindestsprunghöhe am Anker – vorläufig: 15 W (mit eigenen Geräten bestätigt)
+- Problem (aus E18): Ohne Mindestwert akzeptiert `find_anchor` jeden Sprung in passender Richtung, auch 1 W. Die Leistung im Haus schwankt aber ständig um einige Watt, sodass innerhalb von ±2 Punkten fast immer irgendein kleiner Sprung liegt. Das Fenster landet dann auf Rauschen statt auf dem Gerätesprung, trägt aber trotzdem ein Gerätelabel → falsches Label.
+- Befund (Datensatz ohne Mindestsprung, nach E19, Spalte `jump_w`):
+
+| Klasse | 10 % | 25 % | Median |
+|---|---|---|---|
+| high_load_on / off | ca. 580–620 W | ca. 1.150 W | ca. 1.730–1.790 W |
+| motor_load_on | 30 W | 55 W | 98 W |
+| motor_load_off | 3 W | 23 W | 60 W |
+| continuous_load_on / off | 2 W | 6–7 W | 24–33 W |
+
+  → Rauschanker vor allem bei Dauerlast (≥ 25 %) und Motorlast AUS (≥ 10 %).
+- Anteil behaltener Fenster je Mindestsprung (src/inspect_min_jump.py, Bedingung |Sprung| ≥ Wert):
+
+| Klasse | 5 W | 10 W | 15 W | 20 W | 30 W |
+|---|---|---|---|---|---|
+| continuous_load_off | 79,0 % | 66,2 % | 59,5 % | 54,4 % | 45,9 % |
+| continuous_load_on | 80,5 % | 69,7 % | 63,6 % | 58,8 % | 51,8 % |
+| high_load_off | 98,6 % | 97,6 % | 97,0 % | 96,5 % | 95,7 % |
+| high_load_on | 97,9 % | 96,7 % | 96,0 % | 95,5 % | 94,8 % |
+| motor_load_off | 88,0 % | 83,1 % | 80,3 % | 77,5 % | 70,6 % |
+| motor_load_on | 97,8 % | 96,6 % | 95,9 % | 95,0 % | 90,3 % |
+
+- **Ein Wert für alle Klassen:** Auf dem ESP32 wird zuerst ein Sprung gesucht und erst danach das Modell gefragt. Zum Zeitpunkt des Sprungs ist der Lasttyp noch unbekannt, also kann es keine Schwelle pro Lasttyp geben. Das Training nutzt dieselbe Regel wie der Betrieb (Prinzip aus E18).
+- **Entscheidung: 15 W** (Sprung ≥ 15 W bzw. ≤ −15 W). Begründung:
+  - entspricht der kleinsten Einschaltschwelle aus E16 (Dauerlast); kleinere Sprünge sind kaum ein Event im Sinne unserer Definition,
+  - entfernt den Großteil der Rauschanker (Dauerlast 25 % bei 6–7 W),
+  - Dauerlast behält ca. 25.000 Fenster pro Richtung, genug für das Training.
+- Verworfene Alternative: 10 W – ca. 3.000 Dauerlast-Fenster mehr pro Richtung, aber mehr Rauschen.
+- **Prüfung mit eigenen Geräten (E23):** Wasserkocher ca. 2.085 W, Fernseher ca. 45 W, Gefriergerät ca. +70 W / −51 W → alle Sprünge mindestens das Dreifache des Mindestsprungs. Nur der ursprünglich geplante Monitor (11–15 W) liegt darunter bzw. an der Grenze → wird durch den Fernseher ersetzt (E22). 15 W bleibt bestehen.
+- Umsetzung: Konstante `MIN_JUMP_W = 15` in src/event_utils.py; `find_anchor` gibt `None` zurück, wenn der größte Anstieg < 15 W bzw. der größte Abfall > −15 W ist.
+- Korrektur: Die erste Umsetzung prüfte mit `<=` statt `<` und verwarf damit auch Sprünge von genau 15 W (tatsächliches Minimum 16 W, 799.691 Fenster). Behoben; die Zahlen unten gelten für die korrigierte Version.
+- **Endgültiger Datensatz: 803.052 Fenster.**
+
+| Klasse | Events (E16) | Fenster | Anteil der Events | ohne Mindestsprung (E19) |
+|---|---|---|---|---|
+| motor_load_on | 372.180 | 335.017 | 90,0 % | 349.302 |
+| motor_load_off | 372.062 | 277.251 | 74,5 % | 345.316 |
+| high_load_on | 78.998 | 69.466 | 87,9 % | 72.366 |
+| high_load_off | 79.019 | 70.722 | 89,5 % | 72.913 |
+| continuous_load_on | 46.075 | 26.043 | 56,5 % | 40.926 |
+| continuous_load_off | 46.082 | 24.553 | 53,3 % | 41.288 |
+| **gesamt** | **994.416** | **803.052** | **80,8 %** | **922.111** |
+
+- **Datenfluss von den Events zu den Fenstern:**
+
+| Schritt | Anzahl |
+|---|---|
+| Events in den Gerätekanälen (E16) | 994.416 |
+| − kein Anker (kein Sprung ≥ 15 W in ±2) | −169.133 |
+| − ungültiges Fenster (Rand der Daten, Lücke) | −212 |
+| = Fenster mit Anker | 825.071 |
+| − Kopien (gleicher Anker, gleiches Label, E19) | −11.397 |
+| − mehrdeutig (gleicher Anker, verschiedene Labels, E19) | −10.622 |
+| = **endgültiger Datensatz** | **803.052** |
+
+- Sprunghöhe am Anker im endgültigen Datensatz:
+
+| Klasse | min | 10 % | 25 % | Median | Mittelwert | max |
+|---|---|---|---|---|---|---|
+| continuous_load_off | 15 W | 20 W | 32 W | 68 W | 424 W | 16.501 W |
+| continuous_load_on | 15 W | 21 W | 37 W | 70 W | 471 W | 16.385 W |
+| high_load_off | 15 W | 770 W | 1.200 W | 1.794 W | 1.900 W | 28.670 W |
+| high_load_on | 15 W | 771 W | 1.205 W | 1.901 W | 1.944 W | 20.485 W |
+| motor_load_off | 15 W | 27 W | 44 W | 77 W | 149 W | 65.622 W |
+| motor_load_on | 15 W | 36 W | 60 W | 102 W | 208 W | 24.849 W |
+
+- Versatz im endgültigen Datensatz: Anteil bei 0 gestiegen (Motorlast EIN 60,6 %, Motorlast AUS 50,7 %, Hochlast 42,5–43,1 %, Dauerlast 34,8–35,9 %) → sauberere Anker.
+- **Klassenprofile des endgültigen Datensatzes** (reports/figures/class_profiles_anchored.png, mit 15 W):
+
+| Klasse | Median bei 0 s / +8 s / +16 s | ohne Mindestsprung (E18), bei 0 s |
+|---|---|---|
+| high_load_on | +1.827 / +1.762 / +1.674 W | +1.751 W |
+| high_load_off | −1.519 / −1.507 / −1.500 W | −1.472 W |
+| motor_load_on | +100 / +88 / +82 W | +96 W |
+| motor_load_off | −75 / −74 / −72 W | −62 W |
+| continuous_load_on | +68 / +62 / +61 W | +29 W |
+| continuous_load_off | −65 / −62 / −61 W | −24 W |
+
+  - Dauerlast zeigt jetzt einen klaren Sprung bei 0 s (Median +68 W statt +29 W; unterer Rand des 25–75-%-Bandes ca. +30 W statt ca. +3 W) → die Rauschanker sind entfernt.
+  - Der Abfall nach dem Sprung ist bei Dauerlast von ca. −30 % (29 → 20 W) auf ca. −10 % (68 → 61 W) zurückgegangen. Das stützt die Erklärung aus E18: Ein großer Teil des Abfalls war der Auswahleffekt bei Rauschankern, nicht Physik.
+- Folgen und Befunde:
+  - **Klassenungleichgewicht stärker:** Motorlast 76,2 %, Hochlast 17,5 %, Dauerlast 6,3 %. Muss im Training behandelt werden (Gewichtung oder Unterabtastung).
+  - **Große Sprünge bei Dauerlast:** Mittelwert 420–470 W und Maximum ca. 16 kW, obwohl Fernseher und Computer nur einige zehn bis wenige hundert Watt ziehen. In diesen Fenstern schaltet gleichzeitig ein großes Gerät **ohne eigenen Kanal** (z. B. Waschmaschine, Durchlauferhitzer). Das Fenster zeigt dessen Sprung, das Label sagt aber Dauerlast → falsches Label. Anteil noch nicht gezählt (Median ca. 70 W, also vermutlich gering). Zusammenhang mit E21.
+  - **Ausreißer im Gesamtsignal:** Sprünge bis 65.622 W sind physikalisch nicht möglich (britischer Hausanschluss ca. 23 kW) → Messfehler. Selten; bei der Normalisierung im Training berücksichtigen (z. B. Begrenzen).
+- Offen: Anteil der Dauerlast-Fenster mit unplausibel großem Sprung zählen.
+
+## E21 Sprünge ohne passendes Gerät („andere") – offen, vor dem Training zu entscheiden
+- Problem: Auf dem ESP32 wird **jeder** Sprung ≥ 15 W an das Modell gegeben, auch Sprünge von Geräten, die zu keiner unserer Klassen gehören (Waschmaschine, Licht, Föhn), und Rauschen. Das Modell kennt aber nur 6 Klassen und ordnet jeden Sprung einer davon zu → Fehlalarme (N6b: höchstens 2 pro Tag).
+- Varianten:
+  - 7. Klasse „andere": Fenster an Sprüngen ≥ 15 W im Gesamtsignal, bei denen in keinem gelabelten Kanal ein Event in ±2 Punkten liegt.
+  - Schwelle auf die Sicherheit des Modells: Meldung nur, wenn die höchste Klassenwahrscheinlichkeit über einem Grenzwert liegt.
+  - Kombination aus beidem.
+- Zu beachten: In REFIT haben nicht alle Geräte eines Hauses einen eigenen Kanal. Ein Sprung ohne gelabeltes Event kann also auch von einem unserer Lasttypen stammen, der nur nicht gemessen wurde.
+- Zusammenhang mit den Anforderungen: F2 sieht bereits eine Klasse „unbekannt" vor.
+
+## E22 Dauerlast im Praxistest: Fernseher statt Monitor – offen (mit Betreuer abzustimmen, zusammen mit E14)
+- Ausgangslage: Exposé und E2 sehen einen Monitor als Dauerlast-Gerät im Praxistest vor.
+- **Messung Monitor** (allein an der Shelly, src/measure_shelly_rate.py, je 300 s):
+  - normaler Betrieb: 10,9–11,1 W,
+  - 100 % Helligkeit, weißes Bild: 15,2–15,4 W,
+  - Standby: unter 1 W.
+- Problem: Der Sprung liegt unter bzw. genau an der Mindestsprunghöhe von 15 W (E20). Im realen Aufbau überlagern kleine Schwankungen anderer Geräte den Sprung → keine zuverlässige Erkennung. Zudem liegt er weit unter den typischen Dauerlast-Sprüngen in REFIT (Median ca. 70 W, E20); das Modell hätte solche Sprünge kaum gelernt.
+- Verworfene Alternative: Mindestsprung auf 10 W senken – ein Sprung von 11–15 W läge nur knapp darüber, und bei kleinen Sprüngen war der Rauschanteil in REFIT hoch (E20).
+- **Messung Fernseher** (allein an der Shelly, Fire-TV-Stick an separater Steckdose, 295 Abfragen, 5 Schaltvorgänge mit der Fernbedienung, data/raw/tv.csv):
+  - an: ca. 45–47 W,
+  - Standby: 0,0 W (unter der Anzeigeauflösung der Shelly),
+  - **Sprung ca. 45 W**, das Dreifache des Mindestsprungs,
+  - Übergang dauert 1–3 s, liegt also meist innerhalb eines 8-s-Rasterfachs.
+  - Ein EIN/AUS-Wechsel von nur ca. 7 s (12:41:09–12:41:16) war ein absichtliches kurzes Ein- und Ausschalten. Zeigt: Vorgänge kürzer als ein Rasterabstand können im 8-s-Raster verschwinden (E7).
+- Vorteil: Fernseher sind in REFIT die häufigste Quelle der Dauerlast-Events (E15) → der Praxistest prüft einen Lasttyp, den das Modell tatsächlich gelernt hat.
+- **Vorschlag:** Im Praxistest ersetzt der Fernseher den Monitor als Dauerlast-Gerät.
+- Folgen für den Messaufbau:
+  - Fire-TV-Stick an separater Steckdose (nicht hinter der Messsteckdose).
+  - HDMI-CEC des Fire-TV-Sticks kann den Fernseher selbst ein- und ausschalten → CEC im Fernseher ausschalten oder nur mit der Fernbedienung schalten und jeden Vorgang protokollieren.
+  - „Quick Start"/„Instant On" ausschalten, sonst höherer Standby und kleinerer Sprung.
+  - Bildquelle und Helligkeit während des Praxistests konstant halten (Leistung hängt von der Bildhelligkeit ab).
+- Noch: Hersteller/Modell und Typenschild des Fernsehers notieren (Testhardware).
+- Bei Zustimmung: „Monitor" ersetzen in E2, Anforderungen R4 und im Exposé-Bezug.
+
+## E23 Messung der Testgeräte – Befund (11.12.2026)
+- Jedes Gerät allein an der Shelly, 1 Abfrage pro Sekunde (src/measure_shelly_rate.py), Rohdaten in data/raw/ (nicht in Git).
+
+| Gerät | Lasttyp | an | aus/Standby | Sprung EIN / AUS | Dauer eines Vorgangs | Datei |
+|---|---|---|---|---|---|---|
+| Wasserkocher | Hochlast | ca. 2.085 W (2.077–2.096 W) | 0 W | ca. +2.085 W / −2.078 W | ca. 1 min 50 s bis zum Abschalten | kettle.csv |
+| Fernseher | Dauerlast | ca. 45–47 W | 0 W | ca. +45 W / −46 W | manuell | tv.csv |
+| Monitor (verworfen) | Dauerlast | 11 W (max. 15,3 W) | < 1 W | ca. +11–15 W | manuell | – (überschrieben) |
+| Gefriergerät (Bomann-Truhe) | Motorlast | ca. 69 W nach dem Start, fällt auf ca. 51 W | 0 W | ca. +70 W / −51 W | EIN ≥ 30 min bzw. 5,5 min, AUS 14,5 min bzw. ≥ 10 min | freezer.csv |
+
+- **Vergleich mit REFIT (E20, Median der Sprunghöhe):** Hochlast EIN 1.901 W (Wasserkocher 2.085 W ✓), Motorlast EIN 102 W / AUS 77 W (Gefriergerät 70 / 51 W, gleiche Größenordnung ✓), Dauerlast EIN 70 W (Fernseher 45 W, im unteren Bereich, aber deutlich über 15 W ✓).
+- **Befunde:**
+  - **Anlaufspitze des Kompressors:** Beim Einschalten zieht das Gefriergerät für ca. 2 s ca. 772 W, danach ca. 70 W. Fragt der ESP32 im 8-s-Raster zufällig in diesen 2 s ab (Wahrscheinlichkeit ca. 2/8), sieht das Fenster einen Sprung von ca. 770 W statt 70 W – ähnlich einer Hochlast. Mögliche Fehlklassifikation; in REFIT (Abtastung 6–8 s) kommt dasselbe vermutlich vor. In der Evaluation prüfen.
+  - **Abfall während des Laufs:** Die Kompressorleistung sinkt während eines Zyklus von ca. 69 auf ca. 51 W → bestätigt die physikalische Ursache des leichten Abfalls nach dem Sprung im Klassenprofil (E18) und die kleineren AUS- als EIN-Sprünge bei Motorlast.
+  - **Ähnliche Sprunghöhe von Fernseher und Gefriergerät:** ca. 45 W vs. ca. 70 W. Mit nur 2 Punkten nach dem Sprung (E12) muss das Modell beide vor allem über Höhe und die ersten Sekunden unterscheiden. Passt zur Überschneidung in REFIT (Dauerlast-Median 70 W, Motorlast-Median 102 W). Verwechslung Dauerlast ↔ Motorlast ist als häufigster Fehler zu erwarten; Zusammenhang mit dem E12-Experiment (n = 1–4).
+  - **Ausschalten:** Wasserkocher, Fernseher und Gefriergerät schalten in einem Schritt (innerhalb 1–2 s) ab; kein mehrstufiges Ausschalten wie beim REFIT-Wasserkocher (E16).
+  - **Gefriergerät ohne Abtauheizung:** keine längeren Spitzen von mehreren hundert Watt beobachtet.
+  - Der zweite Kompressorlauf war mit 5,5 min deutlich kürzer als der erste (≥ 30 min); Ursache (z. B. Deckel geöffnet) noch zu klären. Für die Messung unerheblich.
+- **Messstörung:** Während der Gefriergerät-Messung ca. 3 min ohne Antwort der Shelly (E8).
 
 ---
 
 ## Offene Fragen
-- **Sprungschwelle:** 100 W ist zu hoch für den Praxistest. Monitor und Ventilator springen voraussichtlich nur um einige zehn Watt und würden nicht erkannt. Die Schwelle muss so niedrig liegen, dass diese Sprünge erfasst werden. Im REFIT-Gesamtsignal erzeugt eine niedrige Schwelle aber vermutlich viele Fehl-Events. Leistung der eigenen Testgeräte messen, sobald die Shelly da ist.
-- **Monitor vs. Ventilator:** Beide haben vermutlich ähnlich kleine, konstante Leistung. Unterscheidung bei 8-s-Abtastung möglicherweise schwierig, unabhängig von der Fensterlänge (Anlaufspitzen von Motoren dauern meist deutlich unter 1 s). Wird durch E14 gelöst, falls umgesetzt.
-- **Monitor im Gesamtsignal:** Ob ein Monitor (einige zehn Watt) im Signal der Messsteckdose klar genug erkennbar ist, mit der Shelly prüfen.
-- Aufteilung Training/Validierung/Test: nach Häusern und/oder Zeitblöcken – welche Häuser.
+- **Mit Prof. Rodner abstimmen:** E14 (Gefriergerät statt Ventilator) und E22 (Fernseher statt Monitor) gemeinsam, mit den Messwerten aus E23 als Begründung.
+- **Mindestdauer für An- und Aus-Phasen** (Flackern, E16/E19).
+- **Klasse „andere" oder Sicherheitsschwelle** (E21).
+- **Anlaufspitze des Kompressors** (E23): in der Evaluation prüfen, ob Motorlast-EIN als Hochlast erkannt wird.
+- **Aufräumen vor dem Training** (E9, N10): ältere Skripte auf event_utils.py umstellen, README mit Anleitung zur Pipeline, Skripte nur aus dem Repo-Hauptordner ausführbar (relative Pfade) – dokumentieren oder ändern.
+- Aufteilung Training/Validierung/Test: nach Häusern; jede Aufteilung braucht alle Lasttypen (Häuser 1 und 16 ohne Hochlast).
 - Quelle und Format der annotierten REFIT-Anomalien (Rashid et al. 2019).
 - Profilfenster: 30 oder 60 min, Schrittweite.
 - Zeitraum des Leistungsgraphen auf der Webseite (F6).
