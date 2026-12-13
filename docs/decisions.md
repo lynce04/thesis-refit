@@ -124,7 +124,7 @@ Status: **fest** (entschieden), **vorläufig** (Arbeitsannahme, kann sich änder
 - Varianten: Abfrage im festen Intervall (≤ 5 s, Polling) oder Push vom ESP32 (Server-Sent Events / WebSocket), bei dem die Wartezeit der Webseite praktisch entfällt.
 - Wird in der Technologieauswahl entschieden.
 
-## E14 Motorlast im Praxistest: Gefriergerät statt Ventilator – offen (mit Betreuer abzustimmen, zusammen mit E22)
+## E14 Motorlast im Praxistest: Gefriergerät statt Ventilator – fest (eigene Wahl, im Treffen mit Prof. Rodner kurz erwähnen)
 - Vorschlag: Der Ventilator wird im Praxistest durch ein Gefriergerät ersetzt.
 - Begründung:
   - Ein Ventilator zieht voraussichtlich nur einige zehn Watt; kleine Sprünge sind durch den Mindestsprung von 15 W (E20) gefährdet (vgl. Monitor in E22). Das Gefriergerät springt gemessen um ca. +70 W / −51 W (E23).
@@ -478,7 +478,7 @@ Median des gefundenen Sprungs:
 - Zu beachten: In REFIT haben nicht alle Geräte eines Hauses einen eigenen Kanal. Ein Sprung ohne gelabeltes Event kann also auch von einem unserer Lasttypen stammen, der nur nicht gemessen wurde.
 - Zusammenhang mit den Anforderungen: F2 sieht bereits eine Klasse „unbekannt" vor.
 
-## E22 Dauerlast im Praxistest: Fernseher statt Monitor – offen (mit Betreuer abzustimmen, zusammen mit E14)
+## E22 Dauerlast im Praxistest: Fernseher statt Monitor – fest (eigene Wahl, im Treffen mit Prof. Rodner kurz erwähnen)
 - Ausgangslage: Exposé und E2 sehen einen Monitor als Dauerlast-Gerät im Praxistest vor.
 - **Messung Monitor** (allein an der Shelly, src/measure_shelly_rate.py, je 300 s):
   - normaler Betrieb: 10,9–11,1 W,
@@ -499,7 +499,7 @@ Median des gefundenen Sprungs:
   - HDMI-CEC des Fire-TV-Sticks kann den Fernseher selbst ein- und ausschalten → CEC im Fernseher ausschalten oder nur mit der Fernbedienung schalten und jeden Vorgang protokollieren.
   - „Quick Start"/„Instant On" ausschalten, sonst höherer Standby und kleinerer Sprung.
   - Bildquelle und Helligkeit während des Praxistests konstant halten (Leistung hängt von der Bildhelligkeit ab).
-- Noch: Hersteller/Modell und Typenschild des Fernsehers notieren (Testhardware).
+- Gerät: **LG 43LX310C** (Modell 43LX310C-ZA, gebaut 06/2016), Typenschild 60 W (Höchstwert, AC 100–240 V, 1,0 A); gemessen 45–47 W.
 - Bei Zustimmung: „Monitor" ersetzen in E2, Anforderungen R4 und im Exposé-Bezug.
 
 ## E23 Messung der Testgeräte – Befund (11.12.2026)
@@ -507,8 +507,8 @@ Median des gefundenen Sprungs:
 
 | Gerät | Lasttyp | an | aus/Standby | Sprung EIN / AUS | Dauer eines Vorgangs | Datei |
 |---|---|---|---|---|---|---|
-| Wasserkocher | Hochlast | ca. 2.085 W (2.077–2.096 W) | 0 W | ca. +2.085 W / −2.078 W | ca. 1 min 50 s bis zum Abschalten | kettle.csv |
-| Fernseher | Dauerlast | ca. 45–47 W | 0 W | ca. +45 W / −46 W | manuell | tv.csv |
+| Wasserkocher (Tristar PD-9056W, Nennleistung 2.200 W) | Hochlast | ca. 2.085 W (2.077–2.096 W) | 0 W | ca. +2.085 W / −2.078 W | ca. 1 min 50 s bis zum Abschalten | kettle.csv |
+| Fernseher (LG 43LX310C, Typenschild 60 W) | Dauerlast | ca. 45–47 W | 0 W | ca. +45 W / −46 W | manuell | tv.csv |
 | Monitor (verworfen) | Dauerlast | 11 W (max. 15,3 W) | < 1 W | ca. +11–15 W | manuell | – (überschrieben) |
 | Gefriergerät (Bomann-Truhe) | Motorlast | ca. 69 W nach dem Start, fällt auf ca. 51 W | 0 W | ca. +70 W / −51 W | EIN ≥ 30 min bzw. 5,5 min, AUS 14,5 min bzw. ≥ 10 min | freezer.csv |
 
@@ -519,13 +519,13 @@ Median des gefundenen Sprungs:
   - **Ähnliche Sprunghöhe von Fernseher und Gefriergerät:** ca. 45 W vs. ca. 70 W. Mit nur 2 Punkten nach dem Sprung (E12) muss das Modell beide vor allem über Höhe und die ersten Sekunden unterscheiden. Passt zur Überschneidung in REFIT (Dauerlast-Median 70 W, Motorlast-Median 102 W). Verwechslung Dauerlast ↔ Motorlast ist als häufigster Fehler zu erwarten; Zusammenhang mit dem E12-Experiment (n = 1–4).
   - **Ausschalten:** Wasserkocher, Fernseher und Gefriergerät schalten in einem Schritt (innerhalb 1–2 s) ab; kein mehrstufiges Ausschalten wie beim REFIT-Wasserkocher (E16).
   - **Gefriergerät ohne Abtauheizung:** keine längeren Spitzen von mehreren hundert Watt beobachtet.
-  - Der zweite Kompressorlauf war mit 5,5 min deutlich kürzer als der erste (≥ 30 min); Ursache (z. B. Deckel geöffnet) noch zu klären. Für die Messung unerheblich.
+  - Der zweite Kompressorlauf war mit 5,5 min deutlich kürzer als der erste (≥ 30 min); Ursache nicht sicher geklärt (möglicherweise wurde der Deckel geöffnet; nicht protokolliert). Für die Messung unerheblich. Folge für den Praxistest: Deckelöffnungen des Gefriergeräts mit protokollieren, weil sie den Kompressortakt verändern.
 - **Messstörung:** Während der Gefriergerät-Messung ca. 3 min ohne Antwort der Shelly (E8).
 
 ---
 
 ## Offene Fragen
-- **Mit Prof. Rodner abstimmen:** E14 (Gefriergerät statt Ventilator) und E22 (Fernseher statt Monitor) gemeinsam, mit den Messwerten aus E23 als Begründung.
+- **Treffen mit Prof. Rodner (Woche ab 14.12.2026):** Gliederung abstimmen; Testgeräte (E14, E22) nur kurz mit den Messwerten aus E23 erwähnen.
 - **Mindestdauer für An- und Aus-Phasen** (Flackern, E16/E19).
 - **Klasse „andere" oder Sicherheitsschwelle** (E21).
 - **Anlaufspitze des Kompressors** (E23): in der Evaluation prüfen, ob Motorlast-EIN als Hochlast erkannt wird.

@@ -210,12 +210,12 @@ Entwurf, wird mit dem Projekt weiterentwickelt. Jeder Punkt braucht später eine
 ---
 
 ## 7. Merkliste für spätere Dokumente
-- **Mit Prof. Rodner abstimmen:** E14 (Gefriergerät statt Ventilator) und E22 (Fernseher statt Monitor) gemeinsam, mit Messwerten aus E23. Gute Gelegenheit, gleichzeitig die Gliederung zu schicken.
+- **Treffen mit Prof. Rodner (Woche ab 14.12.2026):** Gliederung besprechen. Testgeräte (Wasserkocher, Fernseher, Gefriergerät) wurden von Lynx selbst festgelegt und gelten als entschieden; im Treffen nur kurz mit den Messwerten aus E23 erwähnen.
 - **E21 (Klasse „andere" oder Sicherheitsschwelle):** vor dem Training entscheiden, weil es den Datensatz noch einmal ändert.
 - **Aufräumen vor dem Training:** ältere Skripte auf event_utils.py umstellen, README mit Anleitung zur Pipeline (N10).
 - **Technologieauswahl:** vor dem Training schreiben (PyTorch vs. TensorFlow, TFLite Micro, Hardware, Übertragung E13).
 - **Evaluationsprotokoll:** vor dem Training schreiben (Aufteilung nach Häusern, Metriken: Macro-F1, Accuracy ≥ 70 % (N7b), Fehlalarme ≤ 2/Tag (N6b), Laufzeitmessung nach Vorgabe, Umgang mit Klassenungleichgewicht, Verwechslungsmatrix mit Blick auf Dauerlast ↔ Motorlast und Motorlast-Anlaufspitzen).
-- **Gliederung:** bald entwerfen und mit Prof. Rodner abstimmen.
+- **Gliederung:** vor dem Treffen mit Prof. Rodner (Woche ab 14.12.2026) entwerfen und dort abstimmen.
 - **docs/ai_usage.md:** beginnen (KI-Nutzung dokumentieren).
 
 ---
@@ -245,6 +245,10 @@ Entwurf, wird mit dem Projekt weiterentwickelt. Jeder Punkt braucht später eine
 | Monitor (verworfen) | Dauerlast | ca. +11–15 W | 70 W | unter bzw. an der Mindestsprunghöhe |
 | Gefriergerät | Motorlast | ca. +70 / −51 W | 102 W (AUS 77 W) | gleiche Größenordnung |
 
+- **Testgeräte (für die Angabe der Testhardware):**
+  - Fernseher: LG 43LX310C (Modell 43LX310C-ZA), gebaut 06/2016, Typenschild 60 W; gemessen 45–47 W.
+  - Gefriergerät: Bomann-Gefriertruhe, kein lesbares Typenschild → Leistung nur gemessen.
+  - Wasserkocher: Tristar PD-9056W (1,7 L, Strix-Regler), Nennleistung 2.200 W; gemessen ca. 2.085 W (ca. 5 % unter Nennwert, typisch bei Netzspannung unter 230 V bzw. Nennwert als Obergrenze).
 - **Kernaussage für die Arbeit:** Die Testgeräte wurden nicht nur nach Verfügbarkeit gewählt, sondern anhand von zwei Kriterien geprüft: (1) Ist der Sprung größer als der Mindestsprung des Systems? (2) Kommt der Lasttyp in den Trainingsdaten in ähnlicher Größe vor?
 - **Formulierungsvorschlag:** „Der ursprünglich vorgesehene Monitor zog im Betrieb nur 11–15 W und lag damit an der Mindestsprunghöhe von 15 W. Er wurde deshalb durch einen Fernseher (ca. 45 W) ersetzt, der zudem der häufigsten Dauerlast-Quelle in REFIT entspricht. Analog ersetzt ein Gefriergerät (ca. 70 W) den Ventilator als Motorlast."
 
@@ -252,7 +256,7 @@ Entwurf, wird mit dem Projekt weiterentwickelt. Jeder Punkt braucht später eine
 - Fremde Geräte (z. B. Fire-TV-Stick) an eine separate Steckdose.
 - HDMI-CEC ausschalten oder nur mit der Fernbedienung schalten.
 - „Quick Start"/„Instant On" am Fernseher aus; Bild und Helligkeit konstant.
-- Jeder Schaltvorgang von Wasserkocher und Fernseher wird mit Uhrzeit protokolliert (Grundwahrheit für N7b); Gefriergerät über zweite Shelly automatisch.
+- Jeder Schaltvorgang von Wasserkocher und Fernseher wird mit Uhrzeit protokolliert (Grundwahrheit für N7b); Gefriergerät über zweite Shelly automatisch. Deckelöffnungen des Gefriergeräts ebenfalls notieren (verändern den Kompressortakt; bei der eigenen Messung war ein zweiter, nur 5,5 min langer Lauf nicht sicher erklärbar).
 - Laptop bzw. ESP32 dürfen während der Messung nicht in den Ruhezustand gehen; Messwerte sofort speichern.
 
 ### 8.5 Anlaufspitze des Kompressors (E23)
