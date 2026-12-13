@@ -1,3 +1,5 @@
+import numpy as np
+
 GRID_S = 8
 MAX_FILL_S = 120
 ON_THRESHOLD_W = {
@@ -5,6 +7,8 @@ ON_THRESHOLD_W = {
     "motor_load": 30,
     "continuous_load": 15,
 }
+ANCHOR_TOLERANCE = 2  # grid points searched around the appliance event (E18)
+MIN_JUMP_W = 15  # smallest aggregate jump accepted as an anchor (E20)
 
 
 def to_grid(series):
@@ -20,10 +24,6 @@ def detect_events(filled, threshold):
     off_times = state_change.index[(state_change == -1) & valid]
     return on_times, off_times
 
-
-import numpy as np
-ANCHOR_TOLERANCE = 2  # grid points searched around the appliance event (E18)
-MIN_JUMP_W = 15
 
 def find_anchor(delta_p, position, direction, tolerance=ANCHOR_TOLERANCE):
     """
@@ -47,9 +47,7 @@ def find_anchor(delta_p, position, direction, tolerance=ANCHOR_TOLERANCE):
             return None
     else:
         best = np.argmin(values)
-        if values[best] > - MIN_JUMP_W:
+        if values[best] > -MIN_JUMP_W:
             return None
 
-    return int (start + best)
-
-
+    return int(start + best)
