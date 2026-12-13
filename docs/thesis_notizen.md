@@ -211,11 +211,12 @@ Entwurf, wird mit dem Projekt weiterentwickelt. Jeder Punkt braucht später eine
 
 ## 7. Merkliste für spätere Dokumente
 - **Treffen mit Prof. Rodner (Woche ab 14.12.2026):** Gliederung besprechen. Testgeräte (Wasserkocher, Fernseher, Gefriergerät) wurden von Lynx selbst festgelegt und gelten als entschieden; im Treffen nur kurz mit den Messwerten aus E23 erwähnen.
-- **E21 (Klasse „andere" oder Sicherheitsschwelle):** vor dem Training entscheiden, weil es den Datensatz noch einmal ändert.
+- **E21:** entschieden (Sicherheitsschwelle B; Klasse „andere" A optional, Entscheidung bis 20.12.).
 - **Aufräumen vor dem Training:** ältere Skripte auf event_utils.py umstellen, README mit Anleitung zur Pipeline (N10).
-- **Technologieauswahl:** vor dem Training schreiben (PyTorch vs. TensorFlow, TFLite Micro, Hardware, Übertragung E13).
-- **Evaluationsprotokoll:** vor dem Training schreiben (Aufteilung nach Häusern, Metriken: Macro-F1, Accuracy ≥ 70 % (N7b), Fehlalarme ≤ 2/Tag (N6b), Laufzeitmessung nach Vorgabe, Umgang mit Klassenungleichgewicht, Verwechslungsmatrix mit Blick auf Dauerlast ↔ Motorlast und Motorlast-Anlaufspitzen).
-- **Gliederung:** vor dem Treffen mit Prof. Rodner (Woche ab 14.12.2026) entwerfen und dort abstimmen.
+- **Technologieauswahl:** ML-Framework entschieden (E25, Abschnitt 9). Noch offen: Übertragung zur Webseite (E13), Begründung der Hardware gegenüber Alternativen.
+- **Evaluationsprotokoll:** geschrieben (docs/evaluationsprotokoll.md, v2 vom 13.12.); Abschnitt 6 (Aufgabe 2) noch zu ergänzen.
+- **Gliederung:** Entwurf v1 in docs/gliederung.md; im Treffen mit Prof. Rodner abstimmen.
+- **Zeitplan:** docs/zeitplan.md (Projektende 31.12.2026, Abgabe 01.02.2027).
 - **docs/ai_usage.md:** beginnen (KI-Nutzung dokumentieren).
 
 ---
@@ -269,3 +270,13 @@ Entwurf, wird mit dem Projekt weiterentwickelt. Jeder Punkt braucht später eine
 - Fernseher ca. 45 W, Gefriergerät ca. 70 W; in REFIT Dauerlast-Median 70 W, Motorlast-Median 102 W → Überschneidung.
 - Mit 2 Punkten nach dem Sprung (16 s, E12) sieht das Modell vom langsamen Leistungsabfall des Kompressors (69 → 51 W über Minuten) nur den Anfang.
 - **Erwartung:** Verwechslung Dauerlast ↔ Motorlast als häufigster Fehler. Das E12-Experiment (n = 1–4 Punkte nach dem Sprung) zeigt, ob mehr Punkte hier helfen.
+
+---
+
+## 9. Technologieauswahl: ML-Framework (E25)
+- **Wahl:** TensorFlow/Keras → INT8-TFLite → TFLite Micro (`esp-tflite-micro`) auf ESP-IDF.
+- **Kriterien aus den Anforderungen:** läuft lokal auf dem ESP32-S3 (R2, N8a), INT8 für Größe und Laufzeit (N3b, N2, N5), reproduzierbar aus dem Repo (N10), alle drei Modelltypen darstellbar (Modellvergleich).
+- **Alternativen und Grund der Ablehnung:** PyTorch + ExecuTorch (ESP-Backend noch Prototyp), Edge Impulse (Plattform, wenig Kontrolle, Reproduzierbarkeit), emlearn (keine neuronalen Netze).
+- **Ehrlich erwähnen:** TensorFlow seit 2.22 im Wartungsmodus; ExecuTorch wäre langfristig die modernere Wahl (→ Ausblick).
+- **Warum wichtig:** Genau diese Art Begründung (Alternativen gegen Anforderungen) verlangt Prof. Rodner im Kapitel Technologieauswahl. Tabelle Option × Kriterium bietet sich an.
+- **Ergebnis des Smoke-Tests** (14.12.) hier ergänzen: welche Operationen je Modell, ob INT8 vollständig möglich war.

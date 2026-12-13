@@ -1,6 +1,6 @@
 # Evaluationsprotokoll
 
-**Stand:** 13.12.2026, Entwurf v1 – **vor dem ersten Training festgelegt**
+**Stand:** 13.12.2026, v2 – **vor dem ersten Training festgelegt**
 **Zweck:** Hier steht, *wie* getestet wird, bevor Ergebnisse vorliegen. So kann niemand später sagen, der Test wurde passend zu den Ergebnissen gewählt.
 **Regel für Änderungen:** Jede spätere Änderung wird unten im Änderungsprotokoll mit Datum und Grund eingetragen. Nichts wird still geändert.
 
@@ -41,9 +41,9 @@ Fenster je Klasse:
 
 ## 2. Vorverarbeitung für das Training
 - Alle Werte, die aus Daten berechnet werden (z. B. Skalierungsfaktor, Grenze für Ausreißer), werden **nur aus dem Training** berechnet und dann unverändert auf Validierung, Test und den ESP32 angewendet.
-- **Normalisierung (Vorschlag):** von jedem Fenster den Mittelwert der 6 Punkte vor dem Sprung abziehen (Grundlast entfernen), dann durch einen festen Faktor aus dem Training teilen. Gleiche Rechnung auf dem ESP32.
+- **Normalisierung (festgelegt):** von jedem Fenster den Mittelwert der 6 Punkte vor dem Sprung abziehen (Grundlast entfernen), dann durch einen festen Faktor aus dem Training teilen. Gleiche Rechnung auf dem ESP32.
 - **Ausreißer:** Werte auf eine Grenze aus dem Training begrenzen (z. B. 99,9-%-Wert), wegen Messfehlern bis 65 kW (E20).
-- **Klassenungleichgewicht (Vorschlag):** Gewichtete Verlustfunktion (Gewicht ~ 1 / Klassenhäufigkeit im Training). Daten werden nicht weggeworfen. Test und Validierung bleiben unverändert (echte Verteilung).
+- **Klassenungleichgewicht (festgelegt):** Gewichtete Verlustfunktion (Gewicht ~ 1 / Klassenhäufigkeit im Training, z. B. über `class_weight`). Ein Fehler bei einer seltenen Klasse kostet dadurch mehr. Daten werden nicht weggeworfen. Test und Validierung bleiben unverändert (echte Verteilung).
 
 ## 3. Aufgabe 1: Eventerkennung
 
@@ -58,19 +58,19 @@ Fenster je Klasse:
 
 ### 3.3 Modelle und faire Bedingungen
 - Verglichen werden LSTM, TCN, Tiny Transformer.
-- **Gleiches Budget:** Jedes Modell bekommt gleich viele Versuche bei der Suche nach Hyperparametern (Zahl wird vor dem Start festgelegt).
+- **Gleiches Budget (festgelegt):** **20 Versuche je Modelltyp**, zufällig gezogen aus einem vorher festgelegten Suchraum (z. B. Anzahl Schichten, Filter/Einheiten, Lernrate). Der Suchraum wird vor dem Start im Code festgehalten. Die Versuche laufen automatisch in einer Schleife; gleicher Seed für die Ziehung.
 - **Größengrenze zuerst:** Nur Varianten, die N3b erfüllen (INT8 ≤ 1 MB Flash, Tensor Arena ≤ 256 KB), kommen in die Auswahl.
 - Auswahl je Modelltyp nach **Macro-F1 auf der Validierung**.
 - **Zufall:** Die ausgewählte Variante wird mit **3 festen Seeds** trainiert. Berichtet wird Mittelwert ± Standardabweichung (N10).
 
 ### 3.4 Experiment „Punkte nach dem Sprung" (E12)
 - n = 1, 2, 3, 4 Punkte nach dem Sprung, für jedes Modell, **auf der Validierung**.
-- Entscheidung: Bringt n = 3 oder 4 deutlich mehr Macro-F1 als n = 2, wird N1 neu abgewogen. „Deutlich" = vorher festlegen (Vorschlag: ≥ 3 Prozentpunkte).
+- Entscheidung: Bringt n = 3 oder 4 deutlich mehr Macro-F1 als n = 2, wird N1 neu abgewogen. „Deutlich" = **mindestens 3 Prozentpunkte Macro-F1** (festgelegt).
 - Auf dem Test nur das gewählte n.
 
-### 3.5 Sprünge ohne passendes Gerät (E21) – noch offen
-- Wird vor dem Training entschieden (Klasse „andere" und/oder Sicherheitsschwelle).
-- Je nach Variante zusätzlich: Anteil der als „andere"/„unbekannt" erkannten Sprünge ohne Label, Fehlmeldungen pro Tag in den Testhäusern. Eine Sicherheitsschwelle wird auf der Validierung gewählt.
+### 3.5 Sprünge ohne passendes Gerät (E21) – festgelegt
+- **Variante B (Pflicht):** Sicherheitsschwelle. Ist die höchste Klassenwahrscheinlichkeit kleiner als eine Schwelle t, meldet das System „unbekannt" (F2). t wird **auf der Validierung** gewählt. Berichtet werden Macro-F1 der sicher gemeldeten Fenster und der Anteil „unbekannt" (Abdeckung) für das gewählte t, zusätzlich als Kurve über t.
+- **Variante A (geplante Erweiterung):** 7. Klasse „andere" aus Sprüngen ≥ 15 W ohne gelabeltes Event in ±2 Punkten (zufällige Stichprobe). Wird nur umgesetzt, wenn der Zeitplan es erlaubt; **Entscheidung bis 20.12.2026**. Dann zusätzlich: Fehlmeldungen pro Tag in den Testhäusern.
 
 ## 4. Quantisierung und Ausführung auf dem ESP32-S3
 - **Quantisierungsverlust (N5):** Macro-F1 auf dem Test für Gleitkommamodell (PC) und INT8-Modell (PC). Ziel: höchstens 3 Prozentpunkte Verlust.
@@ -108,14 +108,12 @@ Fenster je Klasse:
 
 ---
 
-## Offene Punkte (vor dem Training klären)
-1. E21: Klasse „andere" und/oder Sicherheitsschwelle.
-2. Normalisierung (Vorschlag in Abschnitt 2) bestätigen.
-3. Gewichtete Verlustfunktion vs. Unterabtastung (Vorschlag: gewichtet).
-4. Budget für die Hyperparametersuche (Anzahl Versuche je Modell).
-5. Schwelle „deutlich besser" für das E12-Experiment (Vorschlag: ≥ 3 Prozentpunkte).
+## Offene Punkte
+- Abschnitt 6 (Aufgabe 2) vor dem Training der Anomaliemodelle fertigstellen.
+- E21 Variante A: Entscheidung bis 20.12.2026.
 
 ## Änderungsprotokoll
 | Datum | Änderung | Grund |
 |---|---|---|
 | 13.12.2026 | Entwurf v1 | – |
+| 13.12.2026 | v2: Normalisierung, gewichtete Verlustfunktion, 20 Versuche je Modell, Schwelle 3 Prozentpunkte (E12), E21 Variante B fest + A optional | Entscheidung vor dem Training |

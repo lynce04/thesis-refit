@@ -469,7 +469,7 @@ Median des gefundenen Sprungs:
   - **Ausreißer im Gesamtsignal:** Sprünge bis 65.622 W sind physikalisch nicht möglich (britischer Hausanschluss ca. 23 kW) → Messfehler. Selten; bei der Normalisierung im Training berücksichtigen (z. B. Begrenzen).
 - Offen: Anteil der Dauerlast-Fenster mit unplausibel großem Sprung zählen.
 
-## E21 Sprünge ohne passendes Gerät („andere") – offen, vor dem Training zu entscheiden
+## E21 Sprünge ohne passendes Gerät („andere") – fest: Sicherheitsschwelle (B), Klasse „andere" (A) als optionale Erweiterung
 - Problem: Auf dem ESP32 wird **jeder** Sprung ≥ 15 W an das Modell gegeben, auch Sprünge von Geräten, die zu keiner unserer Klassen gehören (Waschmaschine, Licht, Föhn), und Rauschen. Das Modell kennt aber nur 6 Klassen und ordnet jeden Sprung einer davon zu → Fehlalarme (N6b: höchstens 2 pro Tag).
 - Varianten:
   - 7. Klasse „andere": Fenster an Sprüngen ≥ 15 W im Gesamtsignal, bei denen in keinem gelabelten Kanal ein Event in ±2 Punkten liegt.
@@ -477,6 +477,12 @@ Median des gefundenen Sprungs:
   - Kombination aus beidem.
 - Zu beachten: In REFIT haben nicht alle Geräte eines Hauses einen eigenen Kanal. Ein Sprung ohne gelabeltes Event kann also auch von einem unserer Lasttypen stammen, der nur nicht gemessen wurde.
 - Zusammenhang mit den Anforderungen: F2 sieht bereits eine Klasse „unbekannt" vor.
+- **Entscheidung (13.12.2026):**
+  - **B umsetzen:** Liegt die höchste Klassenwahrscheinlichkeit unter einer Schwelle t, wird „unbekannt" gemeldet (erfüllt F2). t wird auf der Validierung gewählt.
+  - **A als geplante Erweiterung:** nur wenn der Zeitplan es erlaubt; Entscheidung bis 20.12.2026 (dann im Evaluationsprotokoll vermerkt).
+  - Begründung: B braucht keinen neuen Datensatz (ca. 10 Zeilen Code), A kostet ca. 1 Tag und erzeugt falsche Labels, weil REFIT-Häuser Geräte unserer Lasttypen ohne eigenen Kanal haben. Ohne Zeitgrenze wäre A + B die beste Lösung.
+  - Für den Praxistest reicht B voraussichtlich: Hinter der Messsteckdose hängen nur die drei Testgeräte, fremde Sprünge sind selten.
+  - Schwäche von B: Modelle sind auch bei unbekannten Eingaben oft sehr sicher → nicht jeder fremde Sprung wird abgefangen. Im Kapitel Grenzen nennen.
 
 ## E22 Dauerlast im Praxistest: Fernseher statt Monitor – fest (eigene Wahl, im Treffen mit Prof. Rodner kurz erwähnen)
 - Ausgangslage: Exposé und E2 sehen einen Monitor als Dauerlast-Gerät im Praxistest vor.
@@ -522,12 +528,30 @@ Median des gefundenen Sprungs:
   - Der zweite Kompressorlauf war mit 5,5 min deutlich kürzer als der erste (≥ 30 min); Ursache nicht sicher geklärt (möglicherweise wurde der Deckel geöffnet; nicht protokolliert). Für die Messung unerheblich. Folge für den Praxistest: Deckelöffnungen des Gefriergeräts mit protokollieren, weil sie den Kompressortakt verändern.
 - **Messstörung:** Während der Gefriergerät-Messung ca. 3 min ohne Antwort der Shelly (E8).
 
+## E24 Regeln für Training und Evaluation – fest (Details: evaluationsprotokoll.md)
+- Aufteilung nach Häusern: Training 1, 2, 5, 6, 9, 10, 11, 12, 15, 16, 17, 18, 20; Validierung 3, 4, 13; Test 7, 8, 19, 21. Auswahl nur nach Klassenanteilen (Test ≈ 20 %, Validierung ≈ 15 % jeder Klasse); Häuser ohne alle Klassen (1, 16, 10) ins Training.
+- Testhäuser nur einmal am Ende; alle Einstellungen auf der Validierung.
+- Normalisierung: Mittelwert der 6 Punkte vor dem Sprung abziehen, durch festen Faktor aus dem Training teilen; Ausreißer mit Grenze aus dem Training begrenzen.
+- Klassenungleichgewicht: gewichtete Verlustfunktion (Gewicht ~ 1 / Klassenhäufigkeit).
+- Hauptmetrik Macro-F1; Baseline: Regel auf Sprunghöhe und Richtung.
+- Hyperparametersuche: 20 zufällige Versuche je Modelltyp aus festem Suchraum; nur Modelle, die N3b erfüllen; ausgewählte Variante mit 3 Seeds.
+- E12: n = 3 oder 4 nur bei mindestens 3 Prozentpunkten Macro-F1 Gewinn gegenüber n = 2.
+
+## E25 ML-Framework: TensorFlow/Keras + TFLite Micro (esp-tflite-micro) + ESP-IDF – fest (13.12.2026)
+- Training auf dem PC mit TensorFlow/Keras 2.22 (unterstützt Python 3.14 offiziell, eigene venv nutzt 3.14). Umwandlung in INT8-`.tflite`; auf dem ESP32-S3 TFLite Micro über die offizielle Espressif-Komponente `esp-tflite-micro` (1.4.3, ESP-IDF 5.1–6.0, mit ESP-NN-Optimierung für den S3).
+- Alternativen:
+  - **PyTorch + ExecuTorch** (Espressif-Backend mit ESP-NN): sogar auf demselben Board (DevKitC-1 N16R8) geprüft, aber laut Espressif-Komponente noch Prototyp/Vorabversion → zu hohes Risiko bei 18 Tagen Projektzeit. Verworfen.
+  - **Edge Impulse:** Web-Plattform, wenig Kontrolle über eigene Modellarchitekturen (Tiny Transformer), schlechter reproduzierbar im eigenen Repo (N10). Verworfen.
+  - **emlearn:** nur klassische Verfahren (Bäume, lineare Modelle), keine LSTM/TCN/Transformer → erfüllt den Modellvergleich nicht. Verworfen (ggf. für die Baseline denkbar).
+- Bekannter Nachteil: TensorFlow ist seit Version 2.22 (09.12.2026) im Wartungsmodus (keine neuen Funktionen). Für die Projektdauer unkritisch; Versionen werden in requirements.txt festgehalten.
+- Risiko: Nicht alle Operationen (LSTM, Attention/LayerNorm im Transformer) werden von TFLite Micro in INT8 unterstützt. → **Smoke-Test am 14.12.:** je ein kleines Dummy-Modell (LSTM, TCN, Transformer) nach INT8 umwandeln und die enthaltenen Operationen prüfen, bevor die Trainings-Pipeline gebaut wird.
+
 ---
 
 ## Offene Fragen
 - **Treffen mit Prof. Rodner (Woche ab 14.12.2026):** Gliederung abstimmen; Testgeräte (E14, E22) nur kurz mit den Messwerten aus E23 erwähnen.
 - **Mindestdauer für An- und Aus-Phasen** (Flackern, E16/E19).
-- **Klasse „andere" oder Sicherheitsschwelle** (E21).
+- **E21 Variante A** (Klasse „andere"): Entscheidung bis 20.12.2026.
 - **Anlaufspitze des Kompressors** (E23): in der Evaluation prüfen, ob Motorlast-EIN als Hochlast erkannt wird.
 - **Aufräumen vor dem Training** (E9, N10): ältere Skripte auf event_utils.py umstellen, README mit Anleitung zur Pipeline, Skripte nur aus dem Repo-Hauptordner ausführbar (relative Pfade) – dokumentieren oder ändern.
 - Aufteilung Training/Validierung/Test: nach Häusern; jede Aufteilung braucht alle Lasttypen (Häuser 1 und 16 ohne Hochlast).
