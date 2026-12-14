@@ -1,6 +1,6 @@
 """
 Split the event dataset into train / val / test by house (E24).
-Usage: python src/split_dataset.py
+Usage: python -m src.preprocessing.split_dataset
 """
 import numpy as np
 import pandas as pd

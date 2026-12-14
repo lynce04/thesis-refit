@@ -1,6 +1,6 @@
 """
 Measure how often the Shelly updates its apower value (E8).
-Usage: python src/measure_shelly_rate.py <shelly_ip> [duration_s] [output_name]
+Usage: python -m src.measurement.measure_shelly_rate <shelly_ip> [duration_s] [output_name]
 """
 
 import sys

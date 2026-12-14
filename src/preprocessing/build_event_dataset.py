@@ -5,6 +5,7 @@ The appliance channel provides the label and the search area. The window is
 anchored at the largest aggregate jump in the matching direction within
 +/- ANCHOR_TOLERANCE grid points (E18), as the ESP32 will do in operation.
 Shared anchors: keep one window if all labels agree, drop all if they differ (E19).
+Usage: python -m src.preprocessing.build_event_dataset
 """
 
 from collections import Counter
@@ -12,7 +13,7 @@ from collections import Counter
 import numpy as np
 import pandas as pd
 
-from event_utils import ANCHOR_TOLERANCE, ON_THRESHOLD_W, detect_events, find_anchor, to_grid
+from src.common.event_utils import ANCHOR_TOLERANCE, ON_THRESHOLD_W, detect_events, find_anchor, to_grid
 
 points_before = 6
 points_after = 2

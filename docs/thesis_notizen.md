@@ -30,7 +30,7 @@ Hinweis zur Nutzung:
 ### 2.1 Zwei Zähler, zwei Uhren: Zeitversatz zwischen Gerätekanal und Gesamtsignal (E3, E18)
 - **Was:** In REFIT messen Gerätezähler und Hauszähler unabhängig voneinander (nicht synchron, alle 6–8 s). Ein Schaltvorgang erscheint deshalb oft an verschiedenen Rasterpunkten.
 - **Zahlen:** Nur bei 26–55 % der Events (je nach Klasse) liegt der Sprung im Gesamtsignal am selben Rasterpunkt wie das Event im Gerätekanal. Bei Hochlast liegt er bei 39 % ein bis zwei Punkte (8–16 s) später.
-- **Quelle:** src/inspect_event_offset.py, reports/event_offset.txt, Tabelle in E18.
+- **Quelle:** src/exploration/inspect_event_offset.py, reports/event_offset.txt, Tabelle in E18.
 - **Warum wichtig:** Das ist der Grund für die Ankerung. Ohne diese Messung wäre die Wahl der Toleranz (±2) nicht begründet.
 - **Abbildungsidee:** Balkendiagramm „Anteil der Events je Versatz (−3 … +3, kein Sprung)" pro Klasse.
 
@@ -212,7 +212,7 @@ Entwurf, wird mit dem Projekt weiterentwickelt. Jeder Punkt braucht später eine
 ## 7. Merkliste für spätere Dokumente
 - **Treffen mit Prof. Rodner (Woche ab 14.12.2026):** Gliederung besprechen. Testgeräte (Wasserkocher, Fernseher, Gefriergerät) wurden von Lynx selbst festgelegt und gelten als entschieden; im Treffen nur kurz mit den Messwerten aus E23 erwähnen.
 - **E21:** entschieden (Sicherheitsschwelle B; Klasse „andere" A optional, Entscheidung bis 20.12.).
-- **Aufräumen vor dem Training:** ältere Skripte auf event_utils.py umstellen, README mit Anleitung zur Pipeline (N10).
+- **Repo-Struktur:** am 14.12. aufgeräumt (E9); README mit Pipeline-Befehlen. Für die Arbeit (Kapitel Implementierung / Anhang): Ordnerstruktur kurz zeigen, Verweis auf Repository (Vorgabe Prof. Rodner).
 - **Technologieauswahl:** ML-Framework entschieden (E25, Abschnitt 9). Noch offen: Übertragung zur Webseite (E13), Begründung der Hardware gegenüber Alternativen.
 - **Evaluationsprotokoll:** geschrieben (docs/evaluationsprotokoll.md, v2 vom 13.12.); Abschnitt 6 (Aufgabe 2) noch zu ergänzen.
 - **Gliederung:** Entwurf v1 in docs/gliederung.md; im Treffen mit Prof. Rodner abstimmen.

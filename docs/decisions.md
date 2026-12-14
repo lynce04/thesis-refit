@@ -45,7 +45,7 @@ Status: **fest** (entschieden), **vorläufig** (Arbeitsannahme, kann sich änder
 - Bei Vergleichen gilt auf beiden Seiten dieselbe Regel: Sprünge über Lücken > 2 min zählen nicht.
 
 ## E7 Rastergröße – vorläufig: 8 s
-- Test auf Haus 1 mit 2-Minuten-Füllgrenze und Sprungschwelle 100 W (src/inspect_resampling.py, src/inspect_events_per_grid.py):
+- Test auf Haus 1 mit 2-Minuten-Füllgrenze und Sprungschwelle 100 W (src/exploration/inspect_resampling.py, src/exploration/inspect_events_per_grid.py):
 
 | Raster | Punkte | Aufgefüllt (erfunden) | Weiter leer (lange Ausfälle) | Sprünge ≥ 100 W | Verlust ggü. Original |
 |---|---|---|---|---|---|
@@ -72,7 +72,7 @@ Status: **fest** (entschieden), **vorläufig** (Arbeitsannahme, kann sich änder
   - Kein Gerätepasswort (vorerst; vereinfacht die Abfrage-Skripte).
   - Zeitsynchronisation über `time.cloudflare.com`: Die Shelly holt nur die Uhrzeit aus dem Internet und sendet keine Messdaten → vereinbar mit N8a.
 - Der ESP32 fragt `Switch.GetStatus` (Feld `apower`) mit festem Timer im gewählten Raster ab. In der API-Doku keine einstellbare Meldeperiode gefunden.
-- **Messung der Aktualisierungsrate** (src/measure_shelly_rate.py, 1 Abfrage pro Sekunde):
+- **Messung der Aktualisierungsrate** (src/measurement/measure_shelly_rate.py, 1 Abfrage pro Sekunde):
 
 | Lauf | Last | Dauer | Abfragen mit Antwort | Wertänderungen | Abstand zwischen Änderungen: min / Median / max | Ausfälle |
 |---|---|---|---|---|---|---|
@@ -96,8 +96,9 @@ Status: **fest** (entschieden), **vorläufig** (Arbeitsannahme, kann sich änder
 - Python mit venv, Abhängigkeiten in requirements.txt, Repository `thesis-refit`, Daten und venv per .gitignore ausgeschlossen.
 - Zugangsdaten (z. B. WLAN-Passwort für den ESP32) liegen in Dateien, die per .gitignore ausgeschlossen sind (`.env`, `secrets.h`).
 - Alle Namen im Code (Variablen, Funktionen, Spalten, Ausgabetexte) auf Englisch.
-- Gemeinsam genutzte Einstellungen (Raster, Füllgrenze, Einschaltschwellen, Anker-Toleranz `ANCHOR_TOLERANCE`, Mindestsprung `MIN_JUMP_W`) und Funktionen (`to_grid`, `detect_events`, `find_anchor`) stehen nur in src/event_utils.py und werden von den Skripten importiert. So nutzen alle Skripte garantiert dieselben Werte.
-- Bekannte Abweichung (vor dem Training zu beheben): Ältere Skripte (detect_events.py, detect_events_house.py, count_events_per_channel.py, plot_power_histograms.py, plot_event.py) enthalten noch eigene Kopien von Raster, Füllgrenze, Schwellen bzw. `detect_events`; detect_events.py nutzt noch die alte 200-W-Schwelle. Die Hauptpipeline muss vollständig auf event_utils.py zugreifen (N10, Reproduzierbarkeit).
+- Gemeinsam genutzte Einstellungen (Raster, Füllgrenze, Einschaltschwellen, Anker-Toleranz `ANCHOR_TOLERANCE`, Mindestsprung `MIN_JUMP_W`) und Funktionen (`to_grid`, `detect_events`, `find_anchor`) stehen nur in src/common/event_utils.py und werden von den Skripten importiert. So nutzen alle Skripte garantiert dieselben Werte.
+- **Ordnerstruktur (seit 14.12.2026):** `src/common/` (event_utils.py), `src/preprocessing/` (Pipeline: build_channel_map, build_event_dataset, split_dataset), `src/training/` (baseline, smoke_test_tflite, später Modelle), `src/measurement/` (Shelly), `src/exploration/` (einmalige Analysen hinter E4–E20). `src` ist ein Python-Paket (`__init__.py`); Skripte werden aus dem Repo-Hauptordner mit `python -m src.<ordner>.<skript>` gestartet, Importe lauten `from src.common.event_utils import …`. Verschoben mit `git mv` in einem eigenen Commit (Verlauf je Datei bleibt erhalten, `git log --follow`). Pipeline-Befehle im README.
+- Ältere Skripte in `src/exploration/` (detect_events.py, detect_events_house.py, count_events_per_channel.py, plot_power_histograms.py, plot_event.py) enthalten noch eigene Kopien von Raster, Füllgrenze, Schwellen bzw. `detect_events` (detect_events.py noch mit 200-W-Schwelle). Sie werden **bewusst nicht geändert**: Sie dokumentieren, wie die Zahlen in E4–E16 entstanden sind, und gehören nicht zur Pipeline. Die Pipeline (`src/preprocessing/`) nutzt ausschließlich `src/common/event_utils.py` (N10).
 - Textdateien (requirements.txt, Ausgaben in reports/) als UTF-8 speichern. In Windows PowerShell erzeugt `>` UTF-16; stattdessen `| Out-File -Encoding utf8` verwenden.
 - Eigene Messdaten (Shelly) liegen in data/raw/ (z. B. tv.csv, kettle.csv, freezer.csv) und werden nicht committet (N8a).
 
@@ -137,7 +138,7 @@ Status: **fest** (entschieden), **vorläufig** (Arbeitsannahme, kann sich änder
 - Bei Zustimmung: „Ventilator" überall durch „Gefriergerät" ersetzen (Exposé-Bezug, E2, Anforderungen R4).
 
 ## E15 Zuordnung der REFIT-Geräte zu Lasttypen – fest
-- Umgesetzt in src/build_channel_map.py, Ergebnis in data/processed/channel_map.csv (eine Zeile pro Kanal: Haus, Kanal, bereinigter Name, Lasttyp, Notiz, Ausschlussgrund in der Spalte `exclude_reason`, leer wenn nicht ausgeschlossen).
+- Umgesetzt in src/preprocessing/build_channel_map.py, Ergebnis in data/processed/channel_map.csv (eine Zeile pro Kanal: Haus, Kanal, bereinigter Name, Lasttyp, Notiz, Ausschlussgrund in der Spalte `exclude_reason`, leer wenn nicht ausgeschlossen).
 - Namensbereinigung: alles ab „(" abschneiden, Leerzeichen am Rand entfernen, Kleinschreibung, Bindestrich → Leerzeichen. 34 verschiedene bereinigte Namen.
 - Zuordnung nach Gerätename:
   - Kurze Hochlast: Wasserkocher, Toaster, Mikrowelle.
@@ -175,7 +176,7 @@ Status: **fest** (entschieden), **vorläufig** (Arbeitsannahme, kann sich änder
   - Haus 16, Fernseher: Standby bei ca. 5–15 W, die 15-W-Schwelle liegt am oberen Rand dieser Gruppe; eine Schwelle um 40 W wäre sauberer. Ereigniszahl (2.573, ≈ 4/Tag) plausibel, daher vorerst belassen.
 
 ## E16 Event-Definition im Gerätekanal: Zustandswechsel statt Einzelsprung – vorläufig
-- Befund aus src/count_events_per_channel.py (Haus 2, 8-s-Raster, Sprungschwelle 30 W): ON- und OFF-Zahlen pro Kanal passen nicht zusammen, obwohl jedes Einschalten ein Ausschalten haben muss.
+- Befund aus src/exploration/count_events_per_channel.py (Haus 2, 8-s-Raster, Sprungschwelle 30 W): ON- und OFF-Zahlen pro Kanal passen nicht zusammen, obwohl jedes Einschalten ein Ausschalten haben muss.
 
 | Gerät | ON | OFF |
 |---|---|---|
@@ -190,14 +191,14 @@ Status: **fest** (entschieden), **vorläufig** (Arbeitsannahme, kann sich änder
   - Schwankungen während des Betriebs (ca. ±30–50 W bei 2,6 kW) überschreiten die Schwelle und zählen als zusätzliche ON- und OFF-Events.
   - Das Ausschalten verläuft in zwei Schritten (ca. 2.630 W → 40 W → 0 W); beide Schritte zählen als OFF.
 - Folgerung: Ein fester Einzelsprung-Schwellwert ist für die Labelerzeugung ungeeignet.
-- **Definition:** Ein Gerät ist „an", wenn seine Leistung über einer Einschaltschwelle liegt. Ein Event ist ein Wechsel dieses Zustands (aus → an = ON, an → aus = OFF). Schwankungen während des Betriebs und mehrstufiges Ausschalten erzeugen dann genau ein Event. Umgesetzt als Funktion `detect_events` in src/event_utils.py.
+- **Definition:** Ein Gerät ist „an", wenn seine Leistung über einer Einschaltschwelle liegt. Ein Event ist ein Wechsel dieses Zustands (aus → an = ON, an → aus = OFF). Schwankungen während des Betriebs und mehrstufiges Ausschalten erzeugen dann genau ein Event. Umgesetzt als Funktion `detect_events` in src/common/event_utils.py.
 - **„An" bedeutet „in Benutzung", Standby zählt als „aus".** Begründung:
   - Für die Person im Haushalt ist relevant, dass ein Gerät benutzt wird (F1), nicht dass es in Standby wechselt.
   - Standby-Wechsel (wenige Watt) gehen im Gesamtsignal des Hauses unter, das ständig um mehrere zehn Watt schwankt; solche Labels könnte das Modell nicht lernen.
   - Standby ist eine kleine, nahezu konstante Last und gehört zur Grundlast, nicht zu den Ereignissen.
   - Für Aufgabe 2 ist ebenfalls die aktive Nutzung entscheidend (z. B. ungewöhnlich lange Betriebsdauer).
   - Verworfene Alternative: drei Zustände (aus, Standby, an) – mehr Klassen für seltene, kaum sichtbare und für den Nutzer uninteressante Ereignisse.
-- **Wahl der Einschaltschwelle anhand der Leistungsverteilung** (src/plot_power_histograms.py, reports/figures/histogram_house2.png, logarithmische Häufigkeitsachse; für Dauerlast Ausschnitt 0–150 W bzw. 0–300 W): Die Schwelle liegt in einem dünn besetzten Bereich zwischen dem Niveau „aus/Standby" und dem Betriebsniveau, nie auf einem Niveau, auf dem das Gerät verweilt.
+- **Wahl der Einschaltschwelle anhand der Leistungsverteilung** (src/exploration/plot_power_histograms.py, reports/figures/histogram_house2.png, logarithmische Häufigkeitsachse; für Dauerlast Ausschnitt 0–150 W bzw. 0–300 W): Die Schwelle liegt in einem dünn besetzten Bereich zwischen dem Niveau „aus/Standby" und dem Betriebsniveau, nie auf einem Niveau, auf dem das Gerät verweilt.
 
 | Gerät (Haus 2) | Aus | Betrieb | Befund |
 |---|---|---|---|
@@ -221,7 +222,7 @@ Status: **fest** (entschieden), **vorläufig** (Arbeitsannahme, kann sich änder
 | Wasserkocher | Hochlast | 500 W | 3.529 | 3.527 | 5 |
 
 - Robustheit: Die Erhöhung der Hochlast-Schwelle von 200 auf 500 W verändert die Zahlen nur um 0,3 % (Wasserkocher), 1,8 % (Mikrowelle) und 4,8 % (Toaster). Die Events hängen also kaum von der genauen Schwelle ab, solange sie in der Lücke liegt.
-- **Ergebnis aller Häuser** (src/detect_events_house.py, 106 relevante Kanäle in 20 Häusern, gespeichert in data/processed/event_counts.csv):
+- **Ergebnis aller Häuser** (src/exploration/detect_events_house.py, 106 relevante Kanäle in 20 Häusern, gespeichert in data/processed/event_counts.csv):
 
 | Lasttyp | Kanäle | ON-Events | Anteil | ≈ ON je Kanal |
 |---|---|---|---|---|
@@ -239,7 +240,7 @@ Status: **fest** (entschieden), **vorläufig** (Arbeitsannahme, kann sich änder
 
 ## E17 Aufbau des Event-Datensatzes – erste Version, Fensterposition durch E18 ersetzt
 - Hinweis: Die Zahlen und Klassenprofile in diesem Abschnitt beziehen sich auf die erste Version (Fenster am Event im Gerätekanal). Sie bleiben als Vergleich für E18 erhalten.
-- Umgesetzt in src/build_event_dataset.py. Ergebnis: data/processed/events_dataset.npz (X, y) und data/processed/events_metadata.csv, jeweils in derselben Zeilenreihenfolge.
+- Umgesetzt in src/preprocessing/build_event_dataset.py. Ergebnis: data/processed/events_dataset.npz (X, y) und data/processed/events_metadata.csv, jeweils in derselben Zeilenreihenfolge.
 - Prinzip: Das **Label** stammt aus dem Gerätekanal (Wahrheit), das **Fenster** aus dem Gesamtsignal `Aggregate` (das, was das Modell später auch auf dem ESP32 sieht). Gerätekanäle dienen nur der Labelerzeugung.
 - Fenster: 6 Rasterpunkte vor dem Bezugspunkt, der Bezugspunkt, 2 Punkte danach → 9 Werte (72 s) im 8-s-Raster, gleiche Lückenfüllung wie in E6. Begründung: Die Punkte davor zeigen das Grundniveau, sodass das Modell die Sprunghöhe relativ dazu bestimmen kann (gleicher Absolutwert kann je nach Grundlast einen großen oder kleinen Sprung bedeuten); mehrere Punkte mitteln Rauschen. 2 Punkte danach folgen aus N1 (E12).
 - Labels: Lasttyp und Richtung kombiniert, 6 Klassen (`high_load_on`, `high_load_off`, `continuous_load_on`, `continuous_load_off`, `motor_load_on`, `motor_load_off`), entsprechend F1.
@@ -257,7 +258,7 @@ Status: **fest** (entschieden), **vorläufig** (Arbeitsannahme, kann sich änder
 | continuous_load_off | 46.058 | 46.082 | 24 |
 
 - Klassenanteile: Motorlast 74,8 %, Hochlast 15,9 %, Dauerlast 9,3 %.
-- **Prüfung der Klassenprofile** (src/plot_class_profiles.py, reports/figures/class_profiles_unanchored.png, erzeugt mit Datensatz-Version 1, im Git-Verlauf reproduzierbar): pro Klasse Median und 25.–75. Perzentil der Fenster, jeweils nach Abzug des Mittelwerts der 6 Punkte vor dem Event.
+- **Prüfung der Klassenprofile** (src/exploration/plot_class_profiles.py, reports/figures/class_profiles_unanchored.png, erzeugt mit Datensatz-Version 1, im Git-Verlauf reproduzierbar): pro Klasse Median und 25.–75. Perzentil der Fenster, jeweils nach Abzug des Mittelwerts der 6 Punkte vor dem Event.
 
 | Klasse | Median der Änderung bei 0 s / +8 s / +16 s | Befund |
 |---|---|---|
@@ -278,8 +279,8 @@ Status: **fest** (entschieden), **vorläufig** (Arbeitsannahme, kann sich änder
 - Problem (aus E17): Der Eventzeitpunkt aus dem Gerätekanal und der Sprung im Gesamtsignal fallen oft nicht zusammen.
 - Argument aus dem Systementwurf: Auf dem ESP32 gibt es keinen Gerätekanal. Das System muss einen Schaltvorgang am **Sprung im Gesamtsignal** erkennen (Exposé Kap. 3: „erkennt mögliche Schaltvorgänge") und das Fenster dort ausrichten. Die Trainingsfenster sollten deshalb genauso ausgerichtet sein wie im Betrieb.
 - **Prinzip:** Der Zeitpunkt aus dem Gerätekanal dient nur noch als **Label-Quelle** und grenzt den Suchbereich ein. Ankerpunkt ist der größte Sprung im Gesamtsignal (ΔP[i] = P[i] − P[i−1]) in passender Richtung (EIN: größter Anstieg, AUS: größter Abfall) innerhalb der Toleranz um den Eventzeitpunkt. Das Fenster (6 Punkte davor, Anker, 2 danach) wird am Anker ausgerichtet. Damit beziehen sich die 2 Punkte nach dem Sprung (E12, N1) auf den tatsächlichen Sprung im Gesamtsignal.
-- Umsetzung: Funktion `find_anchor` und Konstante `ANCHOR_TOLERANCE = 2` in src/event_utils.py (E9), verwendet in src/build_event_dataset.py. In den Metadaten stehen zusätzlich `event_time` (Gerätekanal), `anchor_time` (Fensterposition), `offset` (Anker minus Event in Rasterpunkten), `jump_w` (Sprunghöhe am Anker) und `label`.
-- **Messung des Versatzes** (src/inspect_event_offset.py, Ausgabe reports/event_offset.txt): Für jedes Event Position des größten Sprungs in passender Richtung innerhalb von ±3 Rasterpunkten. Gibt es keinen Wert in passender Richtung, zählt das Event als „kein Sprung". Ohne diese Prüfung würden Gleichstände (viele ΔP = 0, weil REFIT nur bei Änderung erfasst und Lücken aufgefüllt werden) von `argmax` als Versatz −3 gezählt.
+- Umsetzung: Funktion `find_anchor` und Konstante `ANCHOR_TOLERANCE = 2` in src/common/event_utils.py (E9), verwendet in src/preprocessing/build_event_dataset.py. In den Metadaten stehen zusätzlich `event_time` (Gerätekanal), `anchor_time` (Fensterposition), `offset` (Anker minus Event in Rasterpunkten), `jump_w` (Sprunghöhe am Anker) und `label`.
+- **Messung des Versatzes** (src/exploration/inspect_event_offset.py, Ausgabe reports/event_offset.txt): Für jedes Event Position des größten Sprungs in passender Richtung innerhalb von ±3 Rasterpunkten. Gibt es keinen Wert in passender Richtung, zählt das Event als „kein Sprung". Ohne diese Prüfung würden Gleichstände (viele ΔP = 0, weil REFIT nur bei Änderung erfasst und Lücken aufgefüllt werden) von `argmax` als Versatz −3 gezählt.
 
 Anteil der Events je Versatz (in Rasterpunkten à 8 s):
 
@@ -343,7 +344,7 @@ Median des gefundenen Sprungs:
 - Endgültiger Datensatz und Datenfluss: siehe E20.
 
 ## E19 Gemeinsame Anker (überlappende Events) – vorläufig
-- Befund (src/inspect_shared_anchors.py, Datensatz ohne Mindestsprung, vor Bereinigung): 18.271 Anker werden von mehr als einem Event beansprucht (37.504 Fenster, 4 %). Zwei Events im selben Haus haben denselben Anker und damit **genau dasselbe Fenster** (gleiche 9 Werte).
+- Befund (src/exploration/inspect_shared_anchors.py, Datensatz ohne Mindestsprung, vor Bereinigung): 18.271 Anker werden von mehr als einem Event beansprucht (37.504 Fenster, 4 %). Zwei Events im selben Haus haben denselben Anker und damit **genau dasselbe Fenster** (gleiche 9 Werte).
 
 | Label-Kombination | anderer Kanal | gleicher Kanal | gesamt |
 |---|---|---|---|
@@ -366,7 +367,7 @@ Median des gefundenen Sprungs:
   - **Gleicher Kanal** (vor allem Dauerlast, 77–87 %): Flackern um die Schwelle. Das Gerät meldet EIN, kurz AUS, wieder EIN; beide EIN-Events finden denselben Sprung im Gesamtsignal (siehe E16, Mindestdauer).
   - **Anderer Kanal, gleiches Label** (vor allem Motorlast, 69–74 %): Zwei Geräte desselben Lasttyps schalten innerhalb von ±16 s, z. B. zwei Kühlgeräte oder Wasserkocher und Toaster beim Frühstück. Bei Motorlast häufiger als zufällig zu erwarten; mögliche Ursachen (gemeinsames Anlaufen nach Stromausfall, Suche landet auf dem größeren der beiden Sprünge) nicht weiter untersucht.
   - **Unterschiedliche Labels** (immer anderer Kanal, Plausibilitätsprüfung erfüllt): Zwei Geräte verschiedener Lasttypen schalten kurz nacheinander. Das Fenster zeigt einen Sprung, hat aber zwei verschiedene Labels; mindestens eines ist falsch, und aus dem Gesamtsignal ist nicht erkennbar, welches.
-- **Regel** (umgesetzt in src/build_event_dataset.py):
+- **Regel** (umgesetzt in src/preprocessing/build_event_dataset.py):
   - Gleiche Labels → **ein Fenster behalten**, die Kopien verwerfen. Das Label ist richtig, egal welches Gerät den Sprung erzeugt hat. Kopien bringen keine neue Information und würden im Training und in der Evaluation doppelt zählen.
   - Unterschiedliche Labels → **alle Fenster dieses Ankers verwerfen**, weil das richtige Label nicht bestimmbar ist.
 - Für die Regel ist es egal, ob die Events aus demselben oder aus verschiedenen Kanälen stammen; entscheidend ist nur, ob die Labels übereinstimmen.
@@ -394,7 +395,7 @@ Median des gefundenen Sprungs:
 | continuous_load_on / off | 2 W | 6–7 W | 24–33 W |
 
   → Rauschanker vor allem bei Dauerlast (≥ 25 %) und Motorlast AUS (≥ 10 %).
-- Anteil behaltener Fenster je Mindestsprung (src/inspect_min_jump.py, Bedingung |Sprung| ≥ Wert):
+- Anteil behaltener Fenster je Mindestsprung (src/exploration/inspect_min_jump.py, Bedingung |Sprung| ≥ Wert):
 
 | Klasse | 5 W | 10 W | 15 W | 20 W | 30 W |
 |---|---|---|---|---|---|
@@ -412,7 +413,7 @@ Median des gefundenen Sprungs:
   - Dauerlast behält ca. 25.000 Fenster pro Richtung, genug für das Training.
 - Verworfene Alternative: 10 W – ca. 3.000 Dauerlast-Fenster mehr pro Richtung, aber mehr Rauschen.
 - **Prüfung mit eigenen Geräten (E23):** Wasserkocher ca. 2.085 W, Fernseher ca. 45 W, Gefriergerät ca. +70 W / −51 W → alle Sprünge mindestens das Dreifache des Mindestsprungs. Nur der ursprünglich geplante Monitor (11–15 W) liegt darunter bzw. an der Grenze → wird durch den Fernseher ersetzt (E22). 15 W bleibt bestehen.
-- Umsetzung: Konstante `MIN_JUMP_W = 15` in src/event_utils.py; `find_anchor` gibt `None` zurück, wenn der größte Anstieg < 15 W bzw. der größte Abfall > −15 W ist.
+- Umsetzung: Konstante `MIN_JUMP_W = 15` in src/common/event_utils.py; `find_anchor` gibt `None` zurück, wenn der größte Anstieg < 15 W bzw. der größte Abfall > −15 W ist.
 - Korrektur: Die erste Umsetzung prüfte mit `<=` statt `<` und verwarf damit auch Sprünge von genau 15 W (tatsächliches Minimum 16 W, 799.691 Fenster). Behoben; die Zahlen unten gelten für die korrigierte Version.
 - **Endgültiger Datensatz: 803.052 Fenster.**
 
@@ -486,7 +487,7 @@ Median des gefundenen Sprungs:
 
 ## E22 Dauerlast im Praxistest: Fernseher statt Monitor – fest (eigene Wahl, im Treffen mit Prof. Rodner kurz erwähnen)
 - Ausgangslage: Exposé und E2 sehen einen Monitor als Dauerlast-Gerät im Praxistest vor.
-- **Messung Monitor** (allein an der Shelly, src/measure_shelly_rate.py, je 300 s):
+- **Messung Monitor** (allein an der Shelly, src/measurement/measure_shelly_rate.py, je 300 s):
   - normaler Betrieb: 10,9–11,1 W,
   - 100 % Helligkeit, weißes Bild: 15,2–15,4 W,
   - Standby: unter 1 W.
@@ -509,7 +510,7 @@ Median des gefundenen Sprungs:
 - Bei Zustimmung: „Monitor" ersetzen in E2, Anforderungen R4 und im Exposé-Bezug.
 
 ## E23 Messung der Testgeräte – Befund (11.12.2026)
-- Jedes Gerät allein an der Shelly, 1 Abfrage pro Sekunde (src/measure_shelly_rate.py), Rohdaten in data/raw/ (nicht in Git).
+- Jedes Gerät allein an der Shelly, 1 Abfrage pro Sekunde (src/measurement/measure_shelly_rate.py), Rohdaten in data/raw/ (nicht in Git).
 
 | Gerät | Lasttyp | an | aus/Standby | Sprung EIN / AUS | Dauer eines Vorgangs | Datei |
 |---|---|---|---|---|---|---|
@@ -545,7 +546,7 @@ Median des gefundenen Sprungs:
   - **emlearn:** nur klassische Verfahren (Bäume, lineare Modelle), keine LSTM/TCN/Transformer → erfüllt den Modellvergleich nicht. Verworfen (ggf. für die Baseline denkbar).
 - Bekannter Nachteil: TensorFlow ist seit Version 2.22 (09.12.2026) im Wartungsmodus (keine neuen Funktionen). Für die Projektdauer unkritisch; Versionen werden in requirements.txt festgehalten.
 - Risiko: Nicht alle Operationen (LSTM, Attention/LayerNorm im Transformer) werden von TFLite Micro in INT8 unterstützt → Smoke-Test vor dem Bau der Trainings-Pipeline.
-- **Ergebnis Smoke-Test (13.12.2026, src/smoke_test_tflite.py, TF 2.22.0, reine INT8-Umwandlung, Dummy-Modelle mit Zufallsgewichten):**
+- **Ergebnis Smoke-Test (13.12.2026, src/training/smoke_test_tflite.py, TF 2.22.0, reine INT8-Umwandlung, Dummy-Modelle mit Zufallsgewichten):**
 
 | Modell | Variante | Umwandlung | Größe | Operationen | Lauf im TFLite-Micro-Interpreter (PC) |
 |---|---|---|---|---|---|
@@ -559,7 +560,7 @@ Median des gefundenen Sprungs:
   - Prüfung mit dem Python-Paket `tflite-micro` (Referenz-Kernels von TFLite Micro, Linux): alle drei umgewandelten Modelle laufen. Auf dem ESP32 selbst noch zu bestätigen (Woche 1, 19.–20.12.).
 
 ## E26 Referenzverfahren (Baseline): Entscheidungsbaum auf der Sprunghöhe – Ergebnis auf der Validierung (14.12.2026)
-- Umsetzung: src/baseline.py. Ein Merkmal: vorzeichenbehafteter Sprung am Anker (X[:, 6] − X[:, 5]). `DecisionTreeClassifier(max_depth=3, class_weight="balanced", random_state=0)`, trainiert auf den Trainingshäusern, bewertet auf den Validierungshäusern (Test bleibt geschlossen, E24).
+- Umsetzung: src/training/baseline.py. Ein Merkmal: vorzeichenbehafteter Sprung am Anker (X[:, 6] − X[:, 5]). `DecisionTreeClassifier(max_depth=3, class_weight="balanced", random_state=0)`, trainiert auf den Trainingshäusern, bewertet auf den Validierungshäusern (Test bleibt geschlossen, E24).
 - Gelernte Regeln (Schwellen in W):
 
 | Sprung | Klasse |
@@ -599,7 +600,6 @@ Median des gefundenen Sprungs:
 - **Mindestdauer für An- und Aus-Phasen** (Flackern, E16/E19).
 - **E21 Variante A** (Klasse „andere"): Entscheidung bis 20.12.2026.
 - **Anlaufspitze des Kompressors** (E23): in der Evaluation prüfen, ob Motorlast-EIN als Hochlast erkannt wird.
-- **Aufräumen vor dem Training** (E9, N10): ältere Skripte auf event_utils.py umstellen, README mit Anleitung zur Pipeline, Skripte nur aus dem Repo-Hauptordner ausführbar (relative Pfade) – dokumentieren oder ändern.
 - Aufteilung Training/Validierung/Test: nach Häusern; jede Aufteilung braucht alle Lasttypen (Häuser 1 und 16 ohne Hochlast).
 - Quelle und Format der annotierten REFIT-Anomalien (Rashid et al. 2019).
 - Profilfenster: 30 oder 60 min, Schrittweite.

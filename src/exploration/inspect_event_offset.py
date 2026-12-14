@@ -10,7 +10,7 @@ direction are counted as "none".
 import numpy as np
 import pandas as pd
 
-from event_utils import ON_THRESHOLD_W, detect_events, to_grid
+from src.common.event_utils import ON_THRESHOLD_W, detect_events, to_grid
 
 max_offset = 3
 

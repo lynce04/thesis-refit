@@ -1,6 +1,6 @@
 """
 Baseline (E24): decision tree on the signed jump at the anchor.
-Usage: python src/baseline.py
+Usage: python -m src.training.baseline
 """
 import numpy as np
 from sklearn.tree import DecisionTreeClassifier, export_text
