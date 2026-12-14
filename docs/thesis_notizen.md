@@ -279,4 +279,5 @@ Entwurf, wird mit dem Projekt weiterentwickelt. Jeder Punkt braucht später eine
 - **Alternativen und Grund der Ablehnung:** PyTorch + ExecuTorch (ESP-Backend noch Prototyp), Edge Impulse (Plattform, wenig Kontrolle, Reproduzierbarkeit), emlearn (keine neuronalen Netze).
 - **Ehrlich erwähnen:** TensorFlow seit 2.22 im Wartungsmodus; ExecuTorch wäre langfristig die modernere Wahl (→ Ausblick).
 - **Warum wichtig:** Genau diese Art Begründung (Alternativen gegen Anforderungen) verlangt Prof. Rodner im Kapitel Technologieauswahl. Tabelle Option × Kriterium bietet sich an.
-- **Ergebnis des Smoke-Tests** (14.12.) hier ergänzen: welche Operationen je Modell, ob INT8 vollständig möglich war.
+- **Smoke-Test (E25):** alle drei Modelltypen lassen sich rein in INT8 umwandeln und laufen im TFLite-Micro-Interpreter – aber nur mit fester Batchgröße 1, und das LSTM nur ausgerollt (`unroll=True`). Gut für die Arbeit: zeigt, dass die Technologiewahl vor dem Training praktisch geprüft wurde, und erklärt eine Implementierungsentscheidung (Tabelle in E25).
+- **Implementierungsdetail für später:** Training mit variabler Batchgröße; für die Umwandlung dieselbe Architektur mit `batch_size=1` bauen und die Gewichte übertragen (`set_weights`).

@@ -544,7 +544,19 @@ Median des gefundenen Sprungs:
   - **Edge Impulse:** Web-Plattform, wenig Kontrolle über eigene Modellarchitekturen (Tiny Transformer), schlechter reproduzierbar im eigenen Repo (N10). Verworfen.
   - **emlearn:** nur klassische Verfahren (Bäume, lineare Modelle), keine LSTM/TCN/Transformer → erfüllt den Modellvergleich nicht. Verworfen (ggf. für die Baseline denkbar).
 - Bekannter Nachteil: TensorFlow ist seit Version 2.22 (09.12.2026) im Wartungsmodus (keine neuen Funktionen). Für die Projektdauer unkritisch; Versionen werden in requirements.txt festgehalten.
-- Risiko: Nicht alle Operationen (LSTM, Attention/LayerNorm im Transformer) werden von TFLite Micro in INT8 unterstützt. → **Smoke-Test am 14.12.:** je ein kleines Dummy-Modell (LSTM, TCN, Transformer) nach INT8 umwandeln und die enthaltenen Operationen prüfen, bevor die Trainings-Pipeline gebaut wird.
+- Risiko: Nicht alle Operationen (LSTM, Attention/LayerNorm im Transformer) werden von TFLite Micro in INT8 unterstützt → Smoke-Test vor dem Bau der Trainings-Pipeline.
+- **Ergebnis Smoke-Test (13.12.2026, src/smoke_test_tflite.py, TF 2.22.0, reine INT8-Umwandlung, Dummy-Modelle mit Zufallsgewichten):**
+
+| Modell | Variante | Umwandlung | Größe | Operationen | Lauf im TFLite-Micro-Interpreter (PC) |
+|---|---|---|---|---|---|
+| LSTM | variable Batchgröße | **fehlgeschlagen** (`TensorListReserve` braucht feste Form) | – | – | – |
+| LSTM | `batch_size=1` | **Absturz** des Konverters (Segmentation fault) | – | – | – |
+| LSTM | `batch_size=1`, `unroll=True` | OK | 36,1 KB | ADD, FULLY_CONNECTED, LOGISTIC, MUL, RESHAPE, SOFTMAX, SPLIT, TANH, UNPACK | OK |
+| TCN | `batch_size=1` | OK | 6,0 KB | CONV_2D, FULLY_CONNECTED, MEAN, PAD, RESHAPE, SOFTMAX | OK |
+| Transformer | `batch_size=1` | OK | 11,0 KB | ADD, BATCH_MATMUL, DEQUANTIZE, FULLY_CONNECTED, MEAN, MUL, QUANTIZE, RESHAPE, RSQRT, SOFTMAX, SQUARE, SQUARED_DIFFERENCE, SUB, TRANSPOSE | OK |
+
+  - Folgerungen: (1) Für die Umwandlung immer feste Batchgröße 1 (entspricht dem Betrieb: ein Fenster pro Sprung); variable Batchgröße erzeugt zusätzliche Form-Operationen (SHAPE, GATHER, PACK, SPACE_TO_BATCH_ND). (2) LSTM nur „ausgerollt“ (`unroll=True`, 9 Schritte → 9 Kopien der Zellrechnung; daher größer). (3) Im Transformer rechnet die LayerNormalization einen Teil in Gleitkomma (DEQUANTIZE → SQUARE → QUANTIZE); läuft, Laufzeit auf dem ESP32 prüfen.
+  - Prüfung mit dem Python-Paket `tflite-micro` (Referenz-Kernels von TFLite Micro, Linux): alle drei umgewandelten Modelle laufen. Auf dem ESP32 selbst noch zu bestätigen (Woche 1, 19.–20.12.).
 
 ---
 
