@@ -281,3 +281,12 @@ Entwurf, wird mit dem Projekt weiterentwickelt. Jeder Punkt braucht später eine
 - **Warum wichtig:** Genau diese Art Begründung (Alternativen gegen Anforderungen) verlangt Prof. Rodner im Kapitel Technologieauswahl. Tabelle Option × Kriterium bietet sich an.
 - **Smoke-Test (E25):** alle drei Modelltypen lassen sich rein in INT8 umwandeln und laufen im TFLite-Micro-Interpreter – aber nur mit fester Batchgröße 1, und das LSTM nur ausgerollt (`unroll=True`). Gut für die Arbeit: zeigt, dass die Technologiewahl vor dem Training praktisch geprüft wurde, und erklärt eine Implementierungsentscheidung (Tabelle in E25).
 - **Implementierungsdetail für später:** Training mit variabler Batchgröße; für die Umwandlung dieselbe Architektur mit `batch_size=1` bauen und die Gewichte übertragen (`set_weights`).
+
+---
+
+## 10. Baseline (E26) – Kapitel Evaluation
+- **Ergebnis:** Entscheidungsbaum (Tiefe 3) auf der Sprunghöhe: Macro-F1 0,665 auf der Validierung. Das ist die Messlatte für LSTM, TCN und Transformer (N4).
+- **Gut für die Arbeit:** Die gelernten Regeln sind lesbar (Tabelle in E26) und zeigen anschaulich, was „nur die Sprunghöhe" leisten kann. Die Verwechslungsmatrix zeigt genau die erwartete Schwäche (Dauerlast ↔ Motorlast, Precision ca. 0,2).
+- **Argumentationslinie:** Erwartung vorher formuliert (E23, Abschnitt 3.4) → Baseline bestätigt sie → Frage an die Modelle: Hilft die Form des Fensters (Punkte davor und danach), Dauerlast und Motorlast zu trennen?
+- **Abbildungsidee:** Verwechslungsmatrix der Baseline neben der des besten Modells (gleiche Achsen).
+- **Beispiel mit eigenen Geräten:** Fernseher AUS (−46 W) würde von der Baseline als Motorlast erkannt (Grenze −34,5 W), Gefriergerät EIN (+70 W) liegt knapp an der Grenze 67,5 W.

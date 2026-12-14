@@ -558,6 +558,40 @@ Median des gefundenen Sprungs:
   - Folgerungen: (1) Für die Umwandlung immer feste Batchgröße 1 (entspricht dem Betrieb: ein Fenster pro Sprung); variable Batchgröße erzeugt zusätzliche Form-Operationen (SHAPE, GATHER, PACK, SPACE_TO_BATCH_ND). (2) LSTM nur „ausgerollt“ (`unroll=True`, 9 Schritte → 9 Kopien der Zellrechnung; daher größer). (3) Im Transformer rechnet die LayerNormalization einen Teil in Gleitkomma (DEQUANTIZE → SQUARE → QUANTIZE); läuft, Laufzeit auf dem ESP32 prüfen.
   - Prüfung mit dem Python-Paket `tflite-micro` (Referenz-Kernels von TFLite Micro, Linux): alle drei umgewandelten Modelle laufen. Auf dem ESP32 selbst noch zu bestätigen (Woche 1, 19.–20.12.).
 
+## E26 Referenzverfahren (Baseline): Entscheidungsbaum auf der Sprunghöhe – Ergebnis auf der Validierung (14.12.2026)
+- Umsetzung: src/baseline.py. Ein Merkmal: vorzeichenbehafteter Sprung am Anker (X[:, 6] − X[:, 5]). `DecisionTreeClassifier(max_depth=3, class_weight="balanced", random_state=0)`, trainiert auf den Trainingshäusern, bewertet auf den Validierungshäusern (Test bleibt geschlossen, E24).
+- Gelernte Regeln (Schwellen in W):
+
+| Sprung | Klasse |
+|---|---|
+| ≤ −537,5 | high_load_off |
+| −537,5 … −34,5 | motor_load_off |
+| −34,5 … 0 | continuous_load_off |
+| 0 … 67,5 | continuous_load_on |
+| 67,5 … 609,5 | motor_load_on |
+| > 609,5 | high_load_on |
+
+  (Die dritte Ebene des Baums teilt Hochlast noch bei ±2.600 W, ohne die Klasse zu ändern.)
+- **Ergebnis (Validierung): Macro-F1 = 0,665**, Accuracy 0,824.
+
+| Klasse | Precision | Recall | F1 |
+|---|---|---|---|
+| continuous_load_off | 0,199 | 0,228 | 0,213 |
+| continuous_load_on | 0,192 | 0,424 | 0,264 |
+| high_load_off | 0,861 | 0,927 | 0,893 |
+| high_load_on | 0,789 | 0,928 | 0,853 |
+| motor_load_off | 0,914 | 0,884 | 0,899 |
+| motor_load_on | 0,939 | 0,810 | 0,870 |
+
+- Befunde:
+  - EIN und AUS werden nie verwechselt (Vorzeichen des Sprungs).
+  - Hochlast gut trennbar (F1 0,85–0,89).
+  - **Dauerlast ↔ Motorlast ist das Hauptproblem:** Precision Dauerlast ca. 0,2 (z. B. 6.753 motor_load_on als continuous_load_on). Bestätigt die Erwartung aus E23: Die Sprunghöhen überschneiden sich, ein einzelnes Merkmal reicht nicht.
+  - 2.307 motor_load_on als high_load_on: vermutlich Anlaufspitzen von Kompressoren (E23) oder große Motoren.
+  - Die gelernten Schwellen sind für EIN und AUS verschieden (67,5 vs. −34,5 W), passend zu den kleineren AUS-Sprüngen bei Motorlast (E18, E23).
+  - Folge für den Praxistest: Mit diesen Regeln würde der Fernseher (EIN +45 W) richtig erkannt, beim Ausschalten (−46 W) aber als Motorlast; das Gefriergerät (EIN ca. +70 W) liegt knapp über der Grenze 67,5 W. Die Modelle müssen die Form des Fensters nutzen, nicht nur die Höhe.
+- **Zielwert für die Modelle (N4): Macro-F1 > 0,665 auf der Validierung**; endgültiger Vergleich auf dem Test (einmal am Ende).
+
 ---
 
 ## Offene Fragen
