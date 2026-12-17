@@ -3,8 +3,8 @@ Smoke test (E25): can LSTM, TCN and Tiny Transformer be converted to pure INT8 T
 Usage: python -m src.training.smoke_test_tflite
 """
 import tensorflow as tf
-from tensorflow import keras
-from tensorflow.keras import layers
+import keras
+from keras import layers
 import numpy as np
 import os
 
