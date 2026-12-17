@@ -1,6 +1,6 @@
 # Evaluationsprotokoll
 
-**Stand:** 13.12.2026, v2 – **vor dem ersten Training festgelegt**
+**Stand:** 16.12.2026, v3 – **vor dem ersten Training festgelegt**
 **Zweck:** Hier steht, *wie* getestet wird, bevor Ergebnisse vorliegen. So kann niemand später sagen, der Test wurde passend zu den Ergebnissen gewählt.
 **Regel für Änderungen:** Jede spätere Änderung wird unten im Änderungsprotokoll mit Datum und Grund eingetragen. Nichts wird still geändert.
 
@@ -41,8 +41,8 @@ Fenster je Klasse:
 
 ## 2. Vorverarbeitung für das Training
 - Alle Werte, die aus Daten berechnet werden (z. B. Skalierungsfaktor, Grenze für Ausreißer), werden **nur aus dem Training** berechnet und dann unverändert auf Validierung, Test und den ESP32 angewendet.
-- **Normalisierung (festgelegt):** von jedem Fenster den Mittelwert der 6 Punkte vor dem Sprung abziehen (Grundlast entfernen), dann durch einen festen Faktor aus dem Training teilen. Gleiche Rechnung auf dem ESP32.
-- **Ausreißer:** Werte auf eine Grenze aus dem Training begrenzen (z. B. 99,9-%-Wert), wegen Messfehlern bis 65 kW (E20).
+- **Normalisierung (festgelegt, v3):** (1) von jedem Fenster den Mittelwert der 6 Punkte vor dem Sprung abziehen (Grundlast entfernen); (2) **vorzeichenbehaftete Log-Stauchung** `sign(x) · ln(1 + |x| / 10 W)`; (3) durch einen festen Faktor aus dem Training teilen (99,9-%-Wert der Beträge nach Schritt 2) und auf [−1, 1] begrenzen. Gleiche Rechnung auf dem ESP32 (E27).
+- **Ausreißer:** durch Schritt (3) der Normalisierung begrenzt (Messfehler bis 65 kW, E20).
 - **Klassenungleichgewicht (festgelegt):** Gewichtete Verlustfunktion (Gewicht ~ 1 / Klassenhäufigkeit im Training, z. B. über `class_weight`). Ein Fehler bei einer seltenen Klasse kostet dadurch mehr. Daten werden nicht weggeworfen. Test und Validierung bleiben unverändert (echte Verteilung).
 
 ## 3. Aufgabe 1: Eventerkennung
@@ -117,3 +117,4 @@ Fenster je Klasse:
 |---|---|---|
 | 13.12.2026 | Entwurf v1 | – |
 | 13.12.2026 | v2: Normalisierung, gewichtete Verlustfunktion, 20 Versuche je Modell, Schwelle 3 Prozentpunkte (E12), E21 Variante B fest + A optional | Entscheidung vor dem Training |
+| 16.12.2026 | v3: Normalisierung um Log-Stauchung ergänzt (E27) | Vor dem Training festgestellt: Bei linearer Skalierung entspricht eine INT8-Stufe ca. 32 W; der Median-Sprung der Dauerlast läge bei nur 2,2 Stufen. Keine Modellergebnisse gesehen. |

@@ -593,6 +593,27 @@ Median des gefundenen Sprungs:
   - Folge für den Praxistest: Mit diesen Regeln würde der Fernseher (EIN +45 W) richtig erkannt, beim Ausschalten (−46 W) aber als Motorlast; das Gefriergerät (EIN ca. +70 W) liegt knapp über der Grenze 67,5 W. Die Modelle müssen die Form des Fensters nutzen, nicht nur die Höhe.
 - **Zielwert für die Modelle (N4): Macro-F1 > 0,665 auf der Validierung**; endgültiger Vergleich auf dem Test (einmal am Ende).
 
+## E27 Normalisierung mit Log-Stauchung (wegen INT8) – fest (16.12.2026)
+- Problem (vor dem Training festgestellt, Trainingsdaten): Nach Abzug der Grundlast liegen die Werte zwischen wenigen Watt (Dauerlast) und mehreren Kilowatt (Hochlast); 99,9-%-Wert der Beträge 4.092 W, 99,99 % 8.127 W. Bei linearer Skalierung auf [−1, 1] entspricht eine INT8-Stufe (1/127) ca. **32 W**. Dann:
+  - 58 % der Dauerlast-Sprünge sind kleiner als 3 Stufen, der Median-Sprung der Dauerlast liegt bei **2,2 Stufen**,
+  - der Fernseher (45 W) wäre 1,4 Stufen groß, der Mindestsprung 15 W weniger als eine Stufe.
+  → Das INT8-Modell auf dem ESP32 könnte Dauerlast kaum noch sehen (N5).
+- **Lösung:** Nach Abzug der Grundlast `x' = sign(x) · ln(1 + |x| / 10 W)`, dann durch den 99,9-%-Wert von |x'| im Training teilen (6,02) und auf [−1, 1] begrenzen. Kleine Sprünge werden gespreizt, große gestaucht:
+
+| Sprung | INT8-Stufen linear | INT8-Stufen mit Log-Stauchung |
+|---|---|---|
+| 15 W | 0,5 | 19 |
+| 45 W (Fernseher) | 1,4 | 36 |
+| 70 W | 2,2 | 44 |
+| 100 W | 3,1 | 51 |
+| 2.000 W | 62 | 112 |
+
+- Weitere Vorteile: Ausreißer (Messfehler bis 65 kW) werden ohne eigene Regel begrenzt; die Reihenfolge der Werte bleibt erhalten (Funktion ist streng monoton).
+- Auf dem ESP32: eine `logf`-Berechnung pro Wert (9 pro Fenster), vernachlässigbar.
+- Parameter (10 W, Faktor aus dem Training) werden im Code als Konstanten gespeichert und auf dem ESP32 identisch verwendet. Die Baseline (E26) nutzt Rohwerte und ist davon nicht betroffen.
+- Verworfene Alternative: lineare Skalierung (siehe oben); Skalierung pro Fenster auf dessen eigenen Höchstwert (würde die absolute Sprunghöhe zerstören, die zur Unterscheidung der Lasttypen nötig ist).
+- Im Evaluationsprotokoll als v3 eingetragen (Änderung vor dem Training, keine Ergebnisse gesehen).
+
 ---
 
 ## Offene Fragen
