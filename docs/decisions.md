@@ -614,6 +614,26 @@ Median des gefundenen Sprungs:
 - Verworfene Alternative: lineare Skalierung (siehe oben); Skalierung pro Fenster auf dessen eigenen Höchstwert (würde die absolute Sprunghöhe zerstören, die zur Unterscheidung der Lasttypen nötig ist).
 - Im Evaluationsprotokoll als v3 eingetragen (Änderung vor dem Training, keine Ergebnisse gesehen).
 
+## E28 Erste TCN-Trainings (Vorversuche, Validierung) – Befund (17.12.2026)
+- Umsetzung: src/training/data.py (Laden, Labels 0–5, Normalisierung E27, Klassengewichte), src/training/train.py (ein Lauf). TCN: 2 × Conv1D (16 Filter, Kern 3, kausal, Dilation 1 und 2), Flatten, Dense(6). 1.718 Parameter. Adam 0,001, Batch 512, EarlyStopping auf val_loss, Seed 0. Ca. 3 s pro Epoche auf dem Laptop.
+- `Flatten` statt `GlobalAveragePooling1D`: Mittelwert über die 9 Zeitpunkte würde die Lage des Sprungs im Fenster verwischen; Flatten erhält, welcher Wert zu welchem Zeitpunkt gehört.
+
+| Lauf | Klassengewichte | Epochen | Macro-F1 (val) | F1 cont_off / cont_on | F1 motor_off / motor_on |
+|---|---|---|---|---|---|
+| Baseline (E26) | ausgeglichen | – | 0,665 | 0,213 / 0,264 | 0,899 / 0,870 |
+| TCN 1 | 1 / Häufigkeit | 30 (nicht ausgelernt) | 0,673 | 0,256 / 0,344 | 0,806 / 0,880 |
+| TCN 2 | 1 / Häufigkeit | 113 (EarlyStopping, patience 5) | 0,677 | 0,255 / 0,357 | 0,803 / 0,890 |
+| TCN 3 | keine | (EarlyStopping) | 0,620 | 0,003 / 0,057 | 0,931 / 0,941 |
+| TCN 4 | (1 / Häufigkeit)^0,5 | 59 (EarlyStopping) | 0,653 | 0,105 / 0,184 | 0,921 / 0,936 |
+
+- Befunde:
+  - Längeres Training (30 → 113 Epochen) bringt nur +0,004 → nicht der begrenzende Faktor.
+  - **Mit Gewichten** meldet das Modell zu oft Dauerlast: 10.273 motor_load_off als continuous_load_off, 6.452 motor_load_on als continuous_load_on (Precision Dauerlast 0,16–0,26, Recall 0,58–0,59).
+  - **Ohne Gewichte** erkennt es Dauerlast praktisch gar nicht mehr (Recall 0,001 / 0,031), Macro-F1 sinkt auf 0,620 → die Gewichte helfen dem Macro-F1, die Regel aus E24 bleibt.
+  - Gewichtsstärke α (Gewicht = (1 / Häufigkeit)^α): α = 0 → 0,620, α = 0,5 → 0,653, α = 1 → 0,677. Die volle Gewichtung ist am besten; die Regel aus E24 bleibt unverändert (α = 1), α wird nicht in die Suche aufgenommen.
+  - Deutung: In den 9 Werten unterscheiden sich Dauerlast und Motorlast für dieses kleine Modell kaum. Je nach Gewichtung verschiebt es nur die Grenze zwischen beiden (viele Fehlalarme oder fast keine Erkennung). Das TCN liegt damit kaum über der Baseline, die nur die Sprunghöhe nutzt.
+- Noch zu prüfen (vor der Schlussfolgerung „Information reicht nicht"): mehr Punkte nach dem Sprung (E12), größere Modelle und andere Lernraten (Suche, E24).
+
 ---
 
 ## Offene Fragen

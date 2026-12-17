@@ -40,11 +40,10 @@ def normalize(X, scale):
     return x[..., np.newaxis]       # (n, 9) -> (n, 9, 1): Keras wants 1 value per time step
 
 
-def class_weights(y_int):
+def class_weights(y_int, alpha=1.0):
     counts = np.bincount(y_int, minlength=len(LABELS))
-    weights = len(y_int) / (len(LABELS) * counts)
+    weights = (len(y_int) / (len(LABELS) * counts)) ** alpha
     return {i: float(w) for i, w in enumerate(weights)}
-
 
 if __name__ == "__main__":
     (X_train, y_train), (X_val, y_val) = load_split()
