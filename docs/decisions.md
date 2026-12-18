@@ -645,6 +645,23 @@ Median des gefundenen Sprungs:
   - Deutung: In den 9 Werten unterscheiden sich Dauerlast und Motorlast für dieses kleine Modell kaum. Je nach Gewichtung verschiebt es nur die Grenze zwischen beiden (viele Fehlalarme oder fast keine Erkennung). Das TCN liegt damit kaum über der Baseline, die nur die Sprunghöhe nutzt.
 - Noch zu prüfen (vor der Schlussfolgerung „Information reicht nicht"): mehr Punkte nach dem Sprung (E12), größere Modelle und andere Lernraten (Suche, E24).
 
+## E29 Modellarchitekturen und Suchraum – fest vor dem Start der Suche (18.12.2026)
+- Umsetzung: src/training/models.py (Baupläne), src/training/search.py (Suche). Fensterlänge 9 (n = 2, E12). Für die Umwandlung wird dasselbe Modell mit `batch_size=1` gebaut und die Gewichte übertragen (E25).
+- **TCN:** 2 × Conv1D (kausal, Dilation 1 und 2, ReLU) → Flatten → Dense(6, Softmax).
+- **LSTM:** 1 oder 2 LSTM-Schichten (`unroll=True`, nötig für TFLite Micro, E25) → Dense(6).
+- **Tiny Transformer:** Dense(d_model) je Zeitpunkt → gelernte Positionsvektoren (eigene Schicht `PositionEmbedding`, im Modell nur eine Addition) → Multi-Head-Self-Attention + Residual + LayerNorm → Feed-Forward (2·d_model, ReLU, d_model) + Residual + LayerNorm → Flatten → Dense(6). Positionsvektoren nötig, weil Attention sonst nicht weiß, welcher Wert vor und welcher nach dem Sprung liegt.
+- **Suchraum** (alle Kombinationen, mit Seed 0 gemischt, die ersten 20 je Modelltyp):
+
+| Modell | Parameter | Werte | Kombinationen |
+|---|---|---|---|
+| TCN | filters / kernel_size | 8, 16, 32, 64 / 2, 3, 5 | 36 |
+| LSTM | units / num_layers | 8, 16, 32, 64 / 1, 2 | 24 |
+| Transformer | d_model / num_heads | 8, 16, 32 / 1, 2, 4 | 27 |
+| alle | learning_rate | 0,003 / 0,001 / 0,0003 | (in den Zahlen oben enthalten) |
+
+- Für alle Versuche gleich: Adam, Batch 512, höchstens 200 Epochen, EarlyStopping (val_loss, patience 5, beste Gewichte), volle Klassengewichte, Seed 0 für den Start. Auswahl nach Macro-F1 auf der Validierung.
+- Größe (N3b): Die größten Varianten jedes Typs wurden vorab nach INT8 umgewandelt und im TFLite-Micro-Interpreter (PC) ausgeführt: TCN 64/5 = 32 KB, LSTM 64 × 2 = 135 KB, Transformer 32/4 = 32 KB → **alle Varianten weit unter 1 MB**, N3b schränkt die Suche nicht ein. Tensor Arena wird für die ausgewählten Modelle auf dem ESP32 gemessen.
+
 ---
 
 ## Offene Fragen
