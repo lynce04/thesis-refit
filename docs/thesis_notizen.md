@@ -290,3 +290,12 @@ Entwurf, wird mit dem Projekt weiterentwickelt. Jeder Punkt braucht später eine
 - **Argumentationslinie:** Erwartung vorher formuliert (E23, Abschnitt 3.4) → Baseline bestätigt sie → Frage an die Modelle: Hilft die Form des Fensters (Punkte davor und danach), Dauerlast und Motorlast zu trennen?
 - **Abbildungsidee:** Verwechslungsmatrix der Baseline neben der des besten Modells (gleiche Achsen).
 - **Beispiel mit eigenen Geräten:** Fernseher AUS (−46 W) würde von der Baseline als Motorlast erkannt (Grenze −34,5 W), Gefriergerät EIN (+70 W) liegt knapp an der Grenze 67,5 W.
+
+---
+
+## 11. Modellsuche und Endtraining (E29–E31) – Kapitel Evaluation / Methodik
+- **Ergebnis:** TCN 0,681 ± 0,004, Transformer 0,681 ± 0,004, LSTM 0,667 ± 0,006 (Validierung, 3 Seeds), Baseline 0,665. Zentrale Aussage: Die Architektur ändert wenig; die Information im 9-Punkte-Fenster begrenzt die Trennung Dauerlast ↔ Motorlast (E30).
+- **In der Methodik ehrlich erwähnen:**
+  - **Gleiches Budget, unterschiedlicher Anteil des Suchraums:** 20 Versuche decken beim TCN 20 von 36 (56 %), beim Transformer 20 von 27 (74 %) und beim LSTM 20 von 24 (83 %) Kombinationen ab. Gleiches Budget war die Vorgabe (fair nach Rechenaufwand); das LSTM wurde also eher gründlicher durchsucht und liegt trotzdem hinten.
+  - **Validierung hat zwei Aufgaben:** EarlyStopping (val_loss) und Auswahl der Variante (Macro-F1). Die Validierungswerte sind deshalb leicht optimistisch → genau dafür gibt es den Test, der nur einmal am Ende benutzt wird (E24).
+  - **Reproduzierbarkeit hat Grenzen:** `keras.utils.set_random_seed` legt den Zufall fest, aber TensorFlow rechnet auf der CPU mit mehreren Threads nicht immer bitgenau gleich. Deshalb werden 3 Seeds als Mittelwert ± Std. berichtet (N10) statt eines Einzelwerts.

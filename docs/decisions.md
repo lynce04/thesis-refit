@@ -662,6 +662,49 @@ Median des gefundenen Sprungs:
 - Für alle Versuche gleich: Adam, Batch 512, höchstens 200 Epochen, EarlyStopping (val_loss, patience 5, beste Gewichte), volle Klassengewichte, Seed 0 für den Start. Auswahl nach Macro-F1 auf der Validierung.
 - Größe (N3b): Die größten Varianten jedes Typs wurden vorab nach INT8 umgewandelt und im TFLite-Micro-Interpreter (PC) ausgeführt: TCN 64/5 = 32 KB, LSTM 64 × 2 = 135 KB, Transformer 32/4 = 32 KB → **alle Varianten weit unter 1 MB**, N3b schränkt die Suche nicht ein. Tensor Arena wird für die ausgewählten Modelle auf dem ESP32 gemessen.
 
+## E30 Ergebnis der Suche (18.12.2026, Validierung)
+- Je Modelltyp 20 Versuche aus dem Suchraum E29, drei Suchen parallel auf dem Laptop (Rechenzeit TCN 2,2 h, LSTM 2,8 h, Transformer 2,2 h). Rohdaten: reports/search_tcn.csv, search_lstm.csv, search_transformer.csv.
+
+| Modell | bester Versuch | Parameter | Macro-F1 (val) | Spanne über alle 20 Versuche |
+|---|---|---|---|---|
+| Baseline (E26) | Baum Tiefe 3 auf der Sprunghöhe | – | 0,665 | – |
+| **TCN** | filters 32, kernel 2, lr 0,003 | 3.910 | **0,685** | 0,660 – 0,685 |
+| **Transformer** | d_model 32, 1 Kopf, lr 0,003 | 10.630 | **0,684** | 0,662 – 0,684 |
+| **LSTM** | 8 Einheiten, 2 Schichten, lr 0,001 | 918 | **0,672** | 0,655 – 0,672 |
+
+- Befunde:
+  - Alle drei Modelltypen landen bei **0,67–0,69**, also nur **1–2 Prozentpunkte über der Baseline**. Die Architektur und die Größe (598 bis 50.310 Parameter) ändern daran wenig.
+  - Die besten Modelle sind klein (TCN 3.910, LSTM 918 Parameter); größere Modelle bringen nichts.
+  - Sehr kleine Varianten (8 Filter bzw. 8 Einheiten mit 1 Schicht) und die kleinste Lernrate liegen meist hinten.
+  - Zusammen mit E12 (mehr Punkte nach dem Sprung helfen nicht) und E28 (Gewichte verschieben nur die Grenze) spricht das dafür, dass die **Information im 9-Punkte-Fenster des Gesamtsignals** die Trennung Dauerlast ↔ Motorlast begrenzt, nicht das Modell. Für die Arbeit ein zentraler, ehrlich zu berichtender Befund.
+- Nächster Schritt (E24): beste Variante je Typ mit 3 Seeds (src/training/final_train.py), dann einmal Test, INT8-Umwandlung.
+
+## E31 Endtraining mit 3 Seeds (18.12.2026, Validierung)
+- Beste Variante je Typ aus E30, Seeds 0, 1, 2, sonst gleiche Einstellungen (src/training/final_train.py). Rohdaten: reports/final_val_tcn.csv, final_val_lstm.csv, final_val_transformer.csv. Modelle: models/<typ>_seed<k>.keras (nicht im Git).
+
+| Modell | Parameter | Seed 0 | Seed 1 | Seed 2 | **Mittelwert ± Std.** | Epochen |
+|---|---|---|---|---|---|---|
+| Baseline (E26) | – | – | – | – | 0,665 | – |
+| TCN | 3.910 | 0,685 | 0,678 | 0,679 | **0,681 ± 0,004** | 29 / 10 / 14 |
+| Transformer | 10.630 | 0,684 | 0,683 | 0,677 | **0,681 ± 0,004** | 34 / 22 / 17 |
+| LSTM | 918 | 0,672 | 0,661 | 0,669 | **0,667 ± 0,006** | 68 / 31 / 59 |
+
+- F1 je Klasse (Mittel über Seeds, gerundet): Dauerlast AUS/EIN 0,24–0,25 / 0,34–0,36; Hochlast 0,86–0,89; Motorlast 0,79–0,84 (AUS) und 0,87–0,90 (EIN). Gleiches Muster bei allen drei Typen.
+- Befunde:
+  - TCN und Transformer sind **gleich gut** (Unterschied 0,000 bei Streuung 0,004). Das LSTM liegt 1,4 Prozentpunkte darunter und nur 0,2 über der Baseline.
+  - Die Streuung über die Seeds (0,004–0,006) ist so groß wie die Unterschiede innerhalb der Suche → kleine Unterschiede aus E30 nicht überbewerten.
+  - Die Dauerlast bleibt der Engpass (F1 ≈ 0,24–0,36), siehe E30.
+- Weiteres Vorgehen:
+  - **Test (einmal):** alle drei Typen mit allen 3 Seeds + Baseline (Mittelwert ± Std., Evaluationsprotokoll Abschnitt 8).
+  - **INT8 und ESP32:** alle drei Typen (je Seed 0) für Größe und Laufzeit. Für den Praxistest wird bei gleichem Macro-F1 das Modell mit der **kleineren Laufzeit auf dem ESP32** gewählt; Erwartung: TCN (weniger Parameter). Entscheidung nach der Laufzeitmessung.
+
+## E32 Toolchain für den ESP32: ESP-IDF v5.5.7 – fest (18.12.2026)
+- Installiert über den ESP-IDF Installation Manager (EIM v0.23.4, „Easy Installation") nach C:\esp\v5.5.7, VS-Code-Erweiterung ESP-IDF v2.3.0.
+- Angeboten: v6.1.1, v6.0.3, v5.5.7, v5.5.6, v5.4.5, v5.3.6. Gewählt **v5.5.7** (neueste 5.x-Version) statt v6.1.1:
+  - esp-tflite-micro ist mit ESP-IDF 5.x lange erprobt; v6 bringt Änderungen an Treibern und Build, die bis zum Projektende (31.12.) ein unnötiges Risiko sind.
+  - Für die Arbeit wird keine Funktion aus v6 gebraucht.
+- Für die Testhardware-Angabe (Evaluationsprotokoll Abschnitt 5) notieren: ESP-IDF v5.5.7, Compiler-Version und esp-tflite-micro-Version beim ersten Build ablesen.
+
 ---
 
 ## Offene Fragen

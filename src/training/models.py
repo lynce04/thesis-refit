@@ -26,7 +26,7 @@ def build_lstm(window_length=9, units=16, num_layers=1, batch_size=None):
     outputs = layers.Dense(len(LABELS), activation="softmax")(x)
     return keras.Model(inputs, outputs)
 
-
+@keras.saving.register_keras_serializable(package="thesis")
 class PositionEmbedding(layers.Layer):
     """Learned position vector per time step, added to the input (the model knows which point is which)."""
 
