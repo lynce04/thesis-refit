@@ -47,7 +47,7 @@ model.fit(
     validation_data=(Xn_val, yi_val),
     epochs=200,
     batch_size=512,
-    class_weight=class_weights(yi_train, alpha=0.5),
+    class_weight=class_weights(yi_train),
     callbacks=[early_stop],
     verbose=2,
 )

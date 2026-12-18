@@ -9,15 +9,16 @@ Usage: python -m src.preprocessing.build_event_dataset
 """
 
 from collections import Counter
-
+import sys
 import numpy as np
 import pandas as pd
 
 from src.common.event_utils import ANCHOR_TOLERANCE, ON_THRESHOLD_W, detect_events, find_anchor, to_grid
 
 points_before = 6
-points_after = 2
+points_after = int(sys.argv[1]) if len(sys.argv) > 1 else 2   # E12: optional argument
 window_length = points_before + 1 + points_after
+suffix = "" if points_after == 2 else f"_after{points_after}"  # main dataset keeps its name
 
 channel_map = pd.read_csv("data/processed/channel_map.csv")
 relevant = channel_map[channel_map["load_type"] != "excluded"]
@@ -92,8 +93,8 @@ X = X[keep]
 y = y[keep]
 meta = meta[keep].reset_index(drop=True)
 
-np.savez("data/processed/events_dataset.npz", X=X, y=y)
-meta.to_csv("data/processed/events_metadata.csv", index=False)
+np.savez(f"data/processed/events_dataset{suffix}.npz", X=X, y=y)
+meta.to_csv(f"data/processed/events_metadata{suffix}.csv", index=False)
 
 print(f"\nAnchor tolerance: +/- {ANCHOR_TOLERANCE} grid points")
 print(X.shape)

@@ -114,11 +114,22 @@ Status: **fest** (entschieden), **vorläufig** (Arbeitsannahme, kann sich änder
   - Fremde Geräte (z. B. Fire-TV-Stick des Fernsehers) an eine separate Steckdose, nicht hinter die Messsteckdose.
 - Offen: Begründung der Hardwahl gegenüber Alternativen im Kapitel Technologieauswahl.
 
-## E12 Eventfenster: Punkte nach dem Sprung – vorläufig: höchstens 2
+## E12 Eventfenster: Punkte nach dem Sprung – fest: 2 (Experiment 17.12.2026)
 - Folgt aus N1 (Meldezeit ≤ 30 s): bei 8-s-Raster und 5-s-Webseitenaktualisierung ergibt n = 2 im ungünstigsten Fall 29 s, n = 3 schon 37 s.
 - Punkte **vor** dem Sprung kosten keine Wartezeit und können frei ergänzt werden (z. B. als Grundlast-Referenz).
 - Seit E18 zählen die Punkte ab dem Sprung im Gesamtsignal (Anker), nicht ab dem Event im Gerätekanal. Das entspricht dem Betrieb auf dem ESP32.
-- Offen: Ob 2 Punkte nach dem Sprung zur Unterscheidung der Lasttypen ausreichen, wird experimentell geprüft: Klassifikator mit n = 1, 2, 3, 4 trainieren und Macro-F1 vergleichen. Bringt n = 3 oder 4 einen deutlichen Gewinn, wird N1 neu abgewogen. Besonders relevant für Dauerlast vs. Motorlast, deren Sprünge ähnlich groß sind (E23).
+- **Experiment** (src/training/experiment_points_after.py, Ergebnis reports/e12_points_after.csv): eigener Datensatz mit 4 Punkten nach dem Sprung (`build_event_dataset 4`, `split_dataset 4`; **dieselben 803.052 Fenster**, nur 2 Werte länger), daraus n = 1–4 abgeschnitten. TCN wie in E28 (Seed 0, volle Klassengewichte), Bewertung nur auf der Validierung.
+
+| n | Fensterlänge | Epochen | Macro-F1 (val) | F1 cont_off / cont_on | F1 motor_off / motor_on |
+|---|---|---|---|---|---|
+| 1 | 8 | 54 | 0,669 | 0,255 / 0,340 | 0,808 / 0,869 |
+| 2 | 9 | 113 | 0,677 | 0,255 / 0,357 | 0,803 / 0,890 |
+| 3 | 10 | 67 | 0,679 | 0,248 / 0,356 | 0,820 / 0,893 |
+| 4 | 11 | 126 | 0,681 | 0,265 / 0,356 | 0,818 / 0,891 |
+
+- **Entscheidung nach der vorher festgelegten Regel (≥ 3 Prozentpunkte, E24):** n = 3 bringt +0,2, n = 4 +0,4 Prozentpunkte → **n = 2 bleibt**, N1 (30 s) muss nicht neu abgewogen werden.
+- Kontrolle: n = 2 ergibt exakt denselben Wert wie TCN 2 in E28 (0,677, 113 Epochen) → gleiche Fenster, Seed wirkt, Ergebnis reproduzierbar.
+- Befund: Auch 16 s mehr Signal nach dem Sprung verbessern die Trennung Dauerlast ↔ Motorlast nicht (F1 Dauerlast praktisch unverändert). Der erwartete Effekt (Abfall der Kompressorleistung, E23) dauert Minuten und ist in 32 s nach dem Sprung kaum sichtbar.
 
 ## E13 Übertragung zur Webseite – offen
 - Die Webseite lädt einmal und holt danach nur kleine JSON-Daten nach, statt die ganze Seite neu zu laden.
