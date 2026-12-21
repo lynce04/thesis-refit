@@ -18,6 +18,10 @@ def load_split(path="data/processed/split.npz"):
     train = (data["X_train"], data["y_train"])
     val = (data["X_val"], data["y_val"])
     return train, val               # test is NOT loaded here (E24: only once at the end)
+  
+def load_test(path="data/processed/split.npz"):
+    data = np.load(path)
+    return data["X_test"], data["y_test"]     # only for evaluate_test.py (E24: once, at the end)
 
 
 def encode_labels(y):

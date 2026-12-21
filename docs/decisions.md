@@ -705,6 +705,37 @@ Median des gefundenen Sprungs:
   - Für die Arbeit wird keine Funktion aus v6 gebraucht.
 - Für die Testhardware-Angabe (Evaluationsprotokoll Abschnitt 5) notieren: ESP-IDF v5.5.7, Compiler-Version und esp-tflite-micro-Version beim ersten Build ablesen.
 
+## E33 Testergebnis – einmalige Auswertung (21.12.2026)
+- Skript src/training/evaluate_test.py, vorher auf der Validierung geprüft (alle 10 Werte identisch mit E26/E31), Skript vor dem Testlauf committet. Testhäuser 7, 8, 19, 21 (159.761 Fenster). Rohdaten: reports/test_results.csv, reports/test_confusion_<modell>.csv (Seed 0).
+
+| Modell | Seed 0 | Seed 1 | Seed 2 | **Macro-F1 Test (Mittel ± Std.)** | Validierung (E31) | Abstand zur Baseline (Test) |
+|---|---|---|---|---|---|---|
+| Baseline | 0,605 | – | – | **0,605** | 0,665 | – |
+| Transformer | 0,647 | 0,645 | 0,640 | **0,644 ± 0,004** | 0,681 | +3,9 pp |
+| TCN | 0,643 | 0,630 | 0,640 | **0,637 ± 0,007** | 0,681 | +3,3 pp |
+| LSTM | 0,631 | 0,618 | 0,634 | **0,628 ± 0,008** | 0,667 | +2,3 pp |
+
+- F1 je Klasse (Mittel über Seeds, Test): Dauerlast AUS/EIN 0,21–0,23 / 0,30–0,31; Hochlast 0,83–0,84 / 0,81–0,83; Motorlast 0,78–0,82 / 0,83–0,86. Baseline: Dauerlast 0,24 / 0,20, Motorlast 0,85 / 0,73.
+- Verwechslungsmatrix TCN (Seed 0, Zeile = wahr, Spalte = vorhergesagt):
+
+| wahr \ vorhergesagt | Dauer AUS | Dauer EIN | Hoch AUS | Hoch EIN | Motor AUS | Motor EIN |
+|---|---|---|---|---|---|---|
+| Dauerlast AUS | **2.334** | 0 | 464 | 0 | 1.965 | 0 |
+| Dauerlast EIN | 32 | **3.368** | 0 | 490 | 1 | 1.099 |
+| Hochlast AUS | 641 | 2 | **13.275** | 0 | 114 | 0 |
+| Hochlast EIN | 33 | 402 | 0 | **13.104** | 0 | 205 |
+| Motorlast AUS | 12.284 | 5 | 3.563 | 0 | **38.487** | 0 |
+| Motorlast EIN | 72 | 14.107 | 1 | 4.030 | 6 | **49.677** |
+
+- Befunde:
+  - **Alle Werte ca. 4 Prozentpunkte unter der Validierung**, bei allen Modellen und der Baseline gleich → die Testhäuser sind schwieriger, kein Überanpassen an die Validierung (sonst würde nur der Abstand der Modelle schrumpfen).
+  - **Der Vorsprung vor der Baseline ist auf dem Test größer** (Transformer +3,9 pp statt +1,6 pp auf der Validierung): Die Modelle übertragen sich besser auf neue Häuser als feste Schwellen auf die Sprunghöhe.
+  - **Reihenfolge Transformer > TCN > LSTM**, aber die Unterschiede liegen im Bereich der Streuung (TCN-Seeds 0,630–0,643, Transformer 0,640–0,647). Mit 3 Seeds ist der Transformer nicht sicher besser als der TCN; das LSTM ist in beiden Auswertungen am schwächsten.
+  - **Richtung (EIN/AUS) praktisch fehlerfrei** (≈ 0,1 % der Fenster).
+  - **Hauptfehler: Motorlast als Dauerlast** (TCN: 26.391 von 122.229 Motorlast-Fenstern = 22 %). Weil Motorlast ≈ 12-mal häufiger ist als Dauerlast, sinkt dadurch die Precision der Dauerlast auf 0,15–0,20, obwohl ihr Recall bei 0,49–0,68 liegt.
+  - **Motorlast als Hochlast: 6 %** (7.593 Fenster) → passt zur Anlaufspitze des Kompressors (E23), im Praxistest prüfen.
+- Auswahl für den ESP32 bleibt wie in E31 geplant: alle drei Typen (Seed 0) für Größe und Laufzeit; für den Praxistest bei praktisch gleichem Macro-F1 das schnellere Modell aus TCN und Transformer.
+
 ---
 
 ## Offene Fragen

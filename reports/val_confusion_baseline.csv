@@ -1,0 +1,7 @@
+,continuous_load_off,continuous_load_on,high_load_off,high_load_on,motor_load_off,motor_load_on
+continuous_load_off,848,0,167,0,2708,0
+continuous_load_on,0,1678,0,196,0,2087
+high_load_off,225,0,9422,0,518,0
+high_load_on,0,313,0,9382,0,412
+motor_load_off,3182,0,1357,0,34426,0
+motor_load_on,0,6753,0,2307,0,38721
