@@ -496,6 +496,8 @@ Median des gefundenen Sprungs:
   - Für den Praxistest reicht B voraussichtlich: Hinter der Messsteckdose hängen nur die drei Testgeräte, fremde Sprünge sind selten.
   - Schwäche von B: Modelle sind auch bei unbekannten Eingaben oft sehr sicher → nicht jeder fremde Sprung wird abgefangen. Im Kapitel Grenzen nennen.
 
+- **Nachtrag 21.12.2026:** Variante A wird umgesetzt (nicht gestrichen). Reihenfolge: zuerst B (Pflicht), dann A; was bis 31.12. nicht fertig ist, im Januar.
+
 ## E22 Dauerlast im Praxistest: Fernseher statt Monitor – fest (eigene Wahl, im Treffen mit Prof. Rodner kurz erwähnen)
 - Ausgangslage: Exposé und E2 sehen einen Monitor als Dauerlast-Gerät im Praxistest vor.
 - **Messung Monitor** (allein an der Shelly, src/measurement/measure_shelly_rate.py, je 300 s):
@@ -696,7 +698,7 @@ Median des gefundenen Sprungs:
   - Die Dauerlast bleibt der Engpass (F1 ≈ 0,24–0,36), siehe E30.
 - Weiteres Vorgehen:
   - **Test (einmal):** alle drei Typen mit allen 3 Seeds + Baseline (Mittelwert ± Std., Evaluationsprotokoll Abschnitt 8).
-  - **INT8 und ESP32:** alle drei Typen (je Seed 0) für Größe und Laufzeit. Für den Praxistest wird bei gleichem Macro-F1 das Modell mit der **kleineren Laufzeit auf dem ESP32** gewählt; Erwartung: TCN (weniger Parameter). Entscheidung nach der Laufzeitmessung.
+  - ~~**INT8 und ESP32:** alle drei Typen (je Seed 0) für Größe und Laufzeit.~~ **Überholt durch E35** (nur ein Modell). Für den Praxistest wird bei gleichem Macro-F1 das Modell mit der **kleineren Laufzeit auf dem ESP32** gewählt; Erwartung: TCN (weniger Parameter). Entscheidung nach der Laufzeitmessung.
 
 ## E32 Toolchain für den ESP32: ESP-IDF v5.5.7 – fest (18.12.2026)
 - Installiert über den ESP-IDF Installation Manager (EIM v0.23.4, „Easy Installation") nach C:\esp\v5.5.7, VS-Code-Erweiterung ESP-IDF v2.3.0.
@@ -736,12 +738,53 @@ Median des gefundenen Sprungs:
   - **Motorlast als Hochlast: 6 %** (7.593 Fenster) → passt zur Anlaufspitze des Kompressors (E23), im Praxistest prüfen.
 - Auswahl für den ESP32 bleibt wie in E31 geplant: alle drei Typen (Seed 0) für Größe und Laufzeit; für den Praxistest bei praktisch gleichem Macro-F1 das schnellere Modell aus TCN und Transformer.
 
+## E34 Ergebnisse des Treffens mit Prof. Rodner (21.12.2026)
+- **Gliederung:** freie Wahl (Lynx entscheidet). Entwurf aus gliederung.md gilt als Grundlage.
+- **Aufgabe 2 (Profil-Anomalieerkennung):** umsetzen, danach Ergebnis mit Prof. Rodner besprechen.
+- **Kernbefund** (Information im 9-Punkte-Fenster begrenzt, nicht das Modell): als Ergebnis in Ordnung. Hinweis von Prof. Rodner: Wenn das Ziel bessere Modelle sind, kann man **mehr Daten ins Training** nehmen und prüfen, ob die Ergebnisse besser werden.
+  - Umsetzung geplant als **Lernkurve** (Training mit 3 / 6 / 10 / 13 Trainingshäusern, Bewertung auf der Validierung, Test bleibt unberührt): steigt die Kurve bei 13 Häusern noch, bringen mehr Daten etwas; ist sie flach, stützt das den Kernbefund. Modell: das in E35 gewählte.
+- **Anzahl der Modelle:** nicht zu viel Zeit in das Trainieren vieler Modelle stecken (Korrektur 26.12.: „alle drei auf dem ESP32 messen“ wurde **nicht** bestätigt) → nur **ein** Modell geht auf den ESP32, siehe E35.
+- Nicht besprochen: Klasse „andere" (E21 A, bleibt wie am 21.12. entschieden), Seitenzahl, Eigenständigkeitserklärung (Standardversion „KI kennzeichnungspflichtig“ laut Vorgaben).
+
+## E35 Ein Modell für INT8, ESP32 und Praxistest: Tiny Transformer – fest (26.12.2026)
+- Nach E34 wird nur **ein** Modell umgewandelt und auf dem ESP32 gemessen (Zeit für Firmware und Praxistest).
+- **Regel: höchster mittlerer Macro-F1 auf der Validierung (3 Seeds, E31)** – Auswahl nur auf der Validierung, der Test bestätigt nur.
+
+| Modell | Val (Mittel, 4 Stellen) | Test (Mittel) | Parameter |
+|---|---|---|---|
+| **Transformer** | **0,6813** | **0,644** | 10.630 |
+| TCN | 0,6807 | 0,637 | 3.910 |
+| LSTM | 0,6672 | 0,628 | 918 |
+
+- Transformer und TCN liegen auf der Validierung innerhalb der Streuung (± 0,004); nach der Regel gewinnt der Transformer knapp, der Test zeigt dieselbe Reihenfolge.
+- Größe kein Hindernis: größte Transformer-Variante im Smoke-Test 32 KB INT8 (Grenze 1 MB, N3b).
+- **Rückfallebene:** Scheitert der Transformer auf dem ESP32 (nicht unterstützte Operation, Laufzeit über N2 oder Tensor Arena über 256 KB), wird der TCN genommen (gleiche Validierungsleistung, kleiner).
+- Eingesetzt wird **Seed 0** (models/transformer_seed0.keras; Val 0,684, Test 0,647) – fest gewählt vor der INT8-Umwandlung, nicht nach dem Testwert.
+- Lernkurve (E34) dann ebenfalls mit dem Transformer.
+
+## E36 Lernkurve „mehr Trainingsdaten“ (26.12.2026, Validierung)
+- Skript src/training/learning_curve.py, Modell aus E35 (Transformer d_model 32, 1 Kopf, lr 0,003), 3 / 6 / 10 / 13 Trainingshäuser, 3 Seeds (jeder Seed zieht eine andere, verschachtelte Häuserauswahl; die 3 Häuser enthalten immer alle 6 Klassen). Bewertung immer auf denselben Validierungshäusern 3, 4, 13; Test unberührt. Rohdaten: reports/learning_curve_transformer.csv.
+- Kontrolle: bei 13 Häusern exakt dieselben Werte wie E31 (0,6843 / 0,6825 / 0,6771) → gleiche Daten, Seeds wirken.
+
+| Häuser | Fenster (ca.) | Seed 0 | Seed 1 | Seed 2 | **Mittel ± Std.** | Zuwachs |
+|---|---|---|---|---|---|---|
+| 3 | 89.000–138.000 | 0,648 | 0,619 | 0,631 | **0,633 ± 0,015** | – |
+| 6 | 194.000–248.000 | 0,682 | 0,655 | 0,619 | **0,652 ± 0,032** | +1,9 pp |
+| 10 | 385.000–446.000 | 0,662 | 0,671 | 0,675 | **0,669 ± 0,007** | +1,7 pp |
+| 13 | 528.589 | 0,684 | 0,683 | 0,677 | **0,681 ± 0,004** | +1,2 pp |
+
+- Befunde:
+  - **Die Kurve steigt noch, aber flacher** (Zuwachs je Schritt 1,9 → 1,7 → 1,2 pp). Mehr Häuser bringen voraussichtlich noch etwas, aber nur in der Größenordnung von ≈ 1 pp – kein Sprung, der die Trennung Dauerlast ↔ Motorlast lösen würde (vgl. E30).
+  - **Die Streuung schrumpft mit mehr Häusern** (± 0,032 bei 6 → ± 0,004 bei 13): Mit wenigen Häusern hängt das Ergebnis stark davon ab, *welche* Häuser es sind.
+  - **Einzelne Seeds wären irreführend:** Seed 0 allein zeigt 6 Häuser fast so gut wie 13 (0,682 vs. 0,684), Seed 2 allein zeigt 6 schlechter als 3 (0,619 vs. 0,631). Erst das Mittel über 3 Seeds zeigt den steigenden Verlauf → 3 Seeds waren nötig.
+- **Entscheidung:** kein Neutraining mit Training + Validierung (16 Häuser). Erwarteter Gewinn ≈ 0,5–1 pp, dafür keine Validierung mehr für EarlyStopping und ein zweiter Testlauf nötig. → Es wird models/transformer_seed0.keras komprimiert (E35). Für die Arbeit: Antwort auf die Anregung von Prof. Rodner (E34) und Ausblick („mehr bzw. vielfältigere Häuser bringen kleine Gewinne“).
+
 ---
 
 ## Offene Fragen
-- **Treffen mit Prof. Rodner (Woche ab 14.12.2026):** Gliederung abstimmen; Testgeräte (E14, E22) nur kurz mit den Messwerten aus E23 erwähnen.
+- **Nach Aufgabe 2:** Ergebnis mit Prof. Rodner besprechen (E34).
 - **Mindestdauer für An- und Aus-Phasen** (Flackern, E16/E19).
-- **E21 Variante A** (Klasse „andere"): Entscheidung bis 20.12.2026.
+- **E21 Variante A** (Klasse „andere"): entschieden am 21.12.2026 – wird umgesetzt (Lynx' Entscheidung); falls die Zeit bis 31.12. nicht reicht, Rest im Januar parallel zum Schreiben.
 - **Anlaufspitze des Kompressors** (E23): in der Evaluation prüfen, ob Motorlast-EIN als Hochlast erkannt wird.
 - Aufteilung Training/Validierung/Test: nach Häusern; jede Aufteilung braucht alle Lasttypen (Häuser 1 und 16 ohne Hochlast).
 - Quelle und Format der annotierten REFIT-Anomalien (Rashid et al. 2019).

@@ -55,7 +55,8 @@ Hinweis zur Nutzung:
 | continuous_load_on | +2 W | +29 W | +68 W |
 
   (Median bei 0 s. Aus-Klassen gespiegelt, Zahlen in decisions.md.)
-- **Abbildungen:** reports/figures/class_profiles_unanchored.png (Datensatz-Version 1, im Git-Verlauf reproduzierbar) und class_profiles_anchored.png (endgültig, mit 15 W). Am besten nebeneinander oder als 2-Zeilen-Abbildung (nur EIN-Klassen, um Platz zu sparen).
+- **Abbildungen:** reports/figures/class_profiles_unanchored.png (Datensatz-Version 1, im Git-Verlauf reproduzierbar) und class_profiles_anchored.png (endgültig, mit 15 W).
+- **Achtung (Befund 21.12.2026):** Die aktuelle Datei class_profiles_unanchored.png zeigt **nicht** die Stufe ohne Ankerung, sondern die Stufe **mit Ankerung, ohne Mindestsprung 15 W und vor dem Entfernen der Kopien** (Hochlast EIN +1.751 W, Dauerlast EIN +30 W, n = 76.299; nur die Achsenbeschriftung sagt noch „event“). Die echte Abbildung ohne Ankerung (+320 W) muss aus dem Datensatz von E17 (Git-Verlauf) neu erzeugt werden. Bis dahin Datei umbenennen in class_profiles_anchored_no_minjump.png. Darstellung in beiden Dateien: Linie = Median, Band = 25.–75. Perzentil, y = Leistung minus Mittel der 6 Punkte vor dem Sprung. Am besten nebeneinander oder als 2-Zeilen-Abbildung (nur EIN-Klassen, um Platz zu sparen).
 - **Nebenbefund:** Die Bereinigung der gemeinsamen Anker (2.6) ändert die Profile kaum (1.756 → 1.751 W). Sie entfernt also nur Kopien und unklare Fälle.
 - **Warum wichtig:** Zeigt mit einer Abbildung, dass Ankerung und Mindestsprung funktionieren. Gut für die Arbeit, weil quantitativ und sofort verständlich.
 
