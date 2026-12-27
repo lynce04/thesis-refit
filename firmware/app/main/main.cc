@@ -56,6 +56,8 @@ static int64_t g_ring_epoch[RING_SIZE];
 static int64_t g_ring_uptime[RING_SIZE];
 static long g_n = -1;                // index of the newest grid point (absolute counter)
 static float g_last_power = NAN;     // newest value from the Shelly
+static float g_last_freezer = NAN;   // newest value from the second Shelly (ground truth freezer)
+static int g_truth_count = 0;
 static unsigned g_poll_ok = 0, g_poll_fail = 0;
 static Event g_events[MAX_EVENTS];
 static int g_event_count = 0;        // total number of events (ring index = count % MAX_EVENTS)
@@ -118,7 +120,9 @@ static void storage_init() {
         f = fopen("/spiffs/events.csv", "w");
         if (f) { fprintf(f, "anchor_epoch,report_epoch,anchor_uptime_s,report_uptime_s,label,prob,unknown,jump_w,w0,w1,w2,w3,w4,w5,w6,w7,w8\n"); fclose(f); }
         f = fopen("/spiffs/grid.csv", "w");
-        if (f) { fprintf(f, "epoch,uptime_s,power_w\n"); fclose(f); }
+        if (f) { fprintf(f, "epoch,uptime_s,power_w,freezer_w\n"); fclose(f); }
+        f = fopen("/spiffs/truth.csv", "w");
+        if (f) { fprintf(f, "epoch,uptime_s,label\n"); fclose(f); }
     } else {
         fclose(f);
     }
@@ -127,12 +131,15 @@ static void storage_init() {
     ESP_LOGI(TAG, "storage: %u of %u bytes used", (unsigned)used, (unsigned)total);
 }
 
-static void log_grid(int64_t epoch, int64_t uptime, float w) {
+static void log_grid(int64_t epoch, int64_t uptime, float w, float freezer_w) {
     if (!g_storage_ok) return;
     FILE *f = fopen("/spiffs/grid.csv", "a");
     if (!f) return;
-    if (isnan(w)) fprintf(f, "%lld,%lld,\n", epoch, uptime);
-    else fprintf(f, "%lld,%lld,%.1f\n", epoch, uptime, w);
+    fprintf(f, "%lld,%lld,", epoch, uptime);
+    if (!isnan(w)) fprintf(f, "%.1f", w);
+    fprintf(f, ",");
+    if (!isnan(freezer_w)) fprintf(f, "%.1f", freezer_w);
+    fprintf(f, "\n");
     fclose(f);
 }
 
@@ -214,8 +221,16 @@ static void detect(long n) {
 static void poll_task(void *) {
     esp_http_client_config_t cfg = {};
     cfg.url = SHELLY_URL;
-    cfg.timeout_ms = 800;
+    cfg.timeout_ms = 400;                                   // both Shellies must fit into the 1-s rhythm
     esp_http_client_handle_t client = esp_http_client_init(&cfg);
+    esp_http_client_handle_t client2 = nullptr;              // second Shelly (freezer), optional
+    if (strlen(SHELLY2_URL) > 0) {
+        esp_http_client_config_t cfg2 = {};
+        cfg2.url = SHELLY2_URL;
+        cfg2.timeout_ms = 400;
+        client2 = esp_http_client_init(&cfg2);
+    }
+    float bin_freezer = NAN;         // last freezer value in the current bin (ground truth only)
 
     float bin_value = NAN;           // last value received in the current 8-s bin
     float last_valid = NAN;          // for filling short gaps (E6)
@@ -225,9 +240,12 @@ static void poll_task(void *) {
     while (true) {
         float p;
         bool ok = shelly_read(client, &p);
+        float p2;
+        bool ok2 = client2 && shelly_read(client2, &p2);
         xSemaphoreTake(g_lock, portMAX_DELAY);
         if (ok) { g_poll_ok++; g_last_power = p; bin_value = p; }
         else g_poll_fail++;
+        if (ok2) { g_last_freezer = p2; bin_freezer = p2; }
         xSemaphoreGive(g_lock);
 
         if (++second == GRID_S) {                             // end of the 8-s bin
@@ -237,6 +255,8 @@ static void poll_task(void *) {
             else if (!isnan(last_valid) && ++gap_bins <= MAX_FILL_BINS) w = last_valid;   // short gap: last value
             else w = NAN;                                     // long gap: no value
             bin_value = NAN;
+            float freezer = bin_freezer;                      // ground truth: no gap filling
+            bin_freezer = NAN;
 
             xSemaphoreTake(g_lock, portMAX_DELAY);
             g_n++;
@@ -246,7 +266,7 @@ static void poll_task(void *) {
             detect(g_n);
             int64_t ep = g_ring_epoch[g_n % RING_SIZE], up = g_ring_uptime[g_n % RING_SIZE];
             xSemaphoreGive(g_lock);
-            log_grid(ep, up, w);
+            log_grid(ep, up, w, freezer);
         }
         vTaskDelayUntil(&wake, pdMS_TO_TICKS(POLL_PERIOD_MS));
     }
@@ -258,22 +278,35 @@ static const char INDEX_HTML[] = R"HTML(<!DOCTYPE html>
 <title>Eventerkennung ESP32-S3</title>
 <style>body{font-family:system-ui,sans-serif;margin:16px;max-width:720px}h1{font-size:1.3em}
 .big{font-size:2.2em;font-weight:600}table{border-collapse:collapse;width:100%}td,th{padding:6px;border-bottom:1px solid #ddd;text-align:left}
-.unk{color:#999}.small{color:#666;font-size:.85em}</style></head><body>
+.unk{color:#999}.btns{display:grid;grid-template-columns:1fr 1fr;gap:8px}button{padding:14px;font-size:1em;border-radius:8px;border:1px solid #888;background:#f4f4f4}.small{color:#666;font-size:.85em}</style></head><body>
 <h1>Eventerkennung (lokal, ohne Cloud)</h1>
 <div class="big" id="power">– W</div>
 <div class="small" id="info"></div>
+<h2>Ich habe gerade geschaltet</h2>
+<div class="btns">
+<button onclick="truth('kettle_on')">Wasserkocher EIN</button><button onclick="truth('kettle_off')">Wasserkocher AUS</button>
+<button onclick="truth('tv_on')">Fernseher EIN</button><button onclick="truth('tv_off')">Fernseher AUS</button>
+<button onclick="truth('freezer_lid_open')">Truhe Deckel auf</button><button onclick="truth('freezer_lid_closed')">Truhe Deckel zu</button>
+</div>
+<div class="small" id="truthmsg"></div>
 <h2>Letzte Schaltvorgänge</h2>
 <table><thead><tr><th>Zeit</th><th>Gerätetyp</th><th>Sicherheit</th><th>Sprung</th></tr></thead><tbody id="ev"></tbody></table>
-<p class="small"><a href="/events.csv">events.csv</a> · <a href="/grid.csv">grid.csv</a></p>
+<p class="small"><a href="/events.csv">events.csv</a> · <a href="/grid.csv">grid.csv</a> · <a href="/truth.csv">truth.csv</a></p>
 <script>
 const DE={continuous_load_off:"Dauerlast AUS",continuous_load_on:"Dauerlast EIN",high_load_off:"Hochlast AUS",
 high_load_on:"Hochlast EIN",motor_load_off:"Motorlast AUS",motor_load_on:"Motorlast EIN"};
+const TL={kettle_on:"Wasserkocher EIN",kettle_off:"Wasserkocher AUS",tv_on:"Fernseher EIN",tv_off:"Fernseher AUS",
+freezer_lid_open:"Truhe Deckel auf",freezer_lid_closed:"Truhe Deckel zu"};
+async function truth(l){try{const r=await fetch("/api/truth?label="+l,{method:"POST"});
+ document.getElementById("truthmsg").textContent=(r.ok?"gespeichert: ":"Fehler: ")+TL[l]+" um "+new Date().toLocaleTimeString("de-DE");
+}catch(x){document.getElementById("truthmsg").textContent="nicht gespeichert – keine Verbindung";}}
 function t(e,u){return e>0?new Date(e*1000).toLocaleString("de-DE"):"Laufzeit "+u+" s";}
 async function upd(){try{
  const s=await (await fetch("/api/status")).json();
  document.getElementById("power").textContent=(s.power_w===null?"–":s.power_w.toFixed(1))+" W";
  document.getElementById("info").textContent="Abfragen ok "+s.poll_ok+", fehlgeschlagen "+s.poll_fail+
-  " · Rasterpunkte "+s.grid_points+" · Events "+s.events+(s.time_synced?"":" · Uhrzeit noch nicht gesetzt");
+  " · Rasterpunkte "+s.grid_points+" · Events "+s.events+" · Eingaben "+s.truth_entries+
+  (s.freezer_w===null?"":" · Truhe "+s.freezer_w.toFixed(1)+" W")+(s.time_synced?"":" · Uhrzeit noch nicht gesetzt");
  const ev=await (await fetch("/api/events")).json();
  document.getElementById("ev").innerHTML=ev.reverse().map(e=>`<tr class="${e.unknown?"unk":""}"><td>${t(e.anchor_epoch,e.anchor_uptime_s)}</td>`+
   `<td>${e.unknown?"unbekannt ("+DE[e.label]+")":DE[e.label]}</td><td>${(e.prob*100).toFixed(0)} %</td><td>${e.jump_w>0?"+":""}${e.jump_w.toFixed(0)} W</td></tr>`).join("");
@@ -300,6 +333,9 @@ static esp_err_t status_handler(httpd_req_t *req) {
     xSemaphoreTake(g_lock, portMAX_DELAY);
     if (isnan(g_last_power)) cJSON_AddNullToObject(root, "power_w");
     else cJSON_AddNumberToObject(root, "power_w", g_last_power);
+    if (isnan(g_last_freezer)) cJSON_AddNullToObject(root, "freezer_w");
+    else cJSON_AddNumberToObject(root, "freezer_w", g_last_freezer);
+    cJSON_AddNumberToObject(root, "truth_entries", g_truth_count);
     cJSON_AddNumberToObject(root, "poll_ok", g_poll_ok);
     cJSON_AddNumberToObject(root, "poll_fail", g_poll_fail);
     cJSON_AddNumberToObject(root, "grid_points", g_n + 1);
@@ -344,6 +380,30 @@ static esp_err_t file_handler(httpd_req_t *req) {
     return httpd_resp_send_chunk(req, nullptr, 0);
 }
 
+// ground truth buttons on the web page: POST /api/truth?label=kettle_on (Evaluationsprotokoll Abschnitt 7)
+static esp_err_t truth_handler(httpd_req_t *req) {
+    char query[64], label[24];
+    if (httpd_req_get_url_query_str(req, query, sizeof(query)) != ESP_OK ||
+        httpd_query_key_value(query, "label", label, sizeof(label)) != ESP_OK) {
+        return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "label missing");
+    }
+    static const char *allowed[] = {"kettle_on", "kettle_off", "tv_on", "tv_off", "freezer_lid_open", "freezer_lid_closed"};
+    bool ok = false;
+    for (const char *a : allowed) ok |= (strcmp(label, a) == 0);
+    if (!ok) return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "unknown label");
+    int64_t ep = now_epoch(), up = now_uptime_s();
+    if (g_storage_ok) {
+        FILE *f = fopen("/spiffs/truth.csv", "a");
+        if (f) { fprintf(f, "%lld,%lld,%s\n", ep, up, label); fclose(f); }
+    }
+    xSemaphoreTake(g_lock, portMAX_DELAY);
+    g_truth_count++;
+    xSemaphoreGive(g_lock);
+    ESP_LOGI(TAG, "TRUTH %s", label);
+    httpd_resp_set_type(req, "text/plain");
+    return httpd_resp_sendstr(req, "ok");
+}
+
 static void web_start() {
     httpd_config_t config = HTTPD_DEFAULT_CONFIG();
     config.stack_size = 8192;
@@ -355,6 +415,8 @@ static void web_start() {
         {"/api/events", HTTP_GET, events_handler, nullptr},
         {"/events.csv", HTTP_GET, file_handler, (void *)"/spiffs/events.csv"},
         {"/grid.csv", HTTP_GET, file_handler, (void *)"/spiffs/grid.csv"},
+        {"/truth.csv", HTTP_GET, file_handler, (void *)"/spiffs/truth.csv"},
+        {"/api/truth", HTTP_POST, truth_handler, nullptr},
     };
     for (auto &u : uris) httpd_register_uri_handler(server, &u);
 }

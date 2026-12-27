@@ -815,6 +815,24 @@ Median des gefundenen Sprungs:
   1. Task-Watchdog meldete sich während der 1.000-Fenster-Prüfung (≈ 9 s ohne Pause) → alle 100 Fenster kurze Pause (`vTaskDelay(1)`), außerhalb der Zeitmessung.
   2. **Bootloader-Neustartschleife** „failed when running XMC startup flow“: Der Flash-Chip des Boards (XMC, RDID 0x207018) fehlt in der Liste bekannter XMC-Chips von ESP-IDF 5.5.7 (`is_xmc_chip_strict` in bootloader_flash.c kennt nur die Typen 0x40, 0x41, 0x50). Mit XMC-Unterstützung lief der Startablauf und der Chip wurde danach abgelehnt, ohne XMC-Unterstützung meldete der Bootloader „XMC chip detected while support disabled“ – beide Wege enden im Neustart. **Lösung:** eigene Bootloader-Komponente firmware/benchmark/bootloader_components/xmc_fix, die per Linker-Option `--wrap` den Aufruf `bootloader_flash_xmc_startup()` abfängt und nur für genau diese Chip-ID den Startablauf überspringt (wie ESP-IDF es für bekannte XMC-Chips tut); ESP-IDF selbst bleibt unverändert. Im Log: „xmc_fix: flash 207018: known chip of this board, XMC startup flow skipped“.
 
+## E39 Firmware für den Praxistest und Start des Praxistests (27.12.2026)
+- Programm firmware/app (ESP-IDF v5.5.7, gleiche Hardware und Einstellungen wie E38, Bootloader-Korrektur xmc_fix übernommen). Einstellungen in firmware/app/main/config.h, WLAN-Daten in secrets.h (in .gitignore; Vorlage secrets.h.example).
+- **Ablauf (gleiche Regeln wie im Training):**
+  1. Shelly 1 (192.168.178.83, Summe der Mehrfachsteckdose) jede Sekunde lokal abfragen (`/rpc/Switch.GetStatus?id=0`, Feld `apower`, Timeout 400 ms) – E8, N8a.
+  2. 8-s-Raster: letzter Wert pro Fach; fehlt ein Wert, letzten gültigen Wert bis 15 Fächer (2 min) weiterführen, danach Lücke – E6, E7.
+  3. Sprung ≥ 15 W zwischen zwei Rasterpunkten → Kandidat; 2 Punkte warten; kommt in dieser Zeit ein größerer Sprung, wird er zum Anker – E12, E18, E20. Fenster 6 + Anker + 2, Fenster mit Lücke werden verworfen; kein zweites Event innerhalb des Fensters eines gemeldeten Events.
+  4. Normalisierung wie data.py (preprocess.h, bitgleich laut E38) → INT8-TCN → Klasse und höchste Wahrscheinlichkeit.
+  5. Schwelle „unbekannt“ (E21 B) vorerst 0 (alles wird gemeldet); die Wahrscheinlichkeit wird immer gespeichert → Schwelle später auf der Validierung wählen und auf die Praxisdaten anwenden.
+- **Grundwahrheit (Evaluationsprotokoll Abschnitt 7):**
+  - Gefriertruhe automatisch: Shelly 2 (192.168.178.87) direkt vor der Truhe, wird ebenfalls jede Sekunde abgefragt (Spalte freezer_w in grid.csv, ohne Lückenfüllung).
+  - Wasserkocher, Fernseher, Deckel der Truhe: Knöpfe auf der Webseite → truth.csv (Uhrzeit des Tippens).
+- **Mitschrift im Flash** (SPIFFS, 4 MB): events.csv (Ankerzeit, Meldezeit, Klasse, Wahrscheinlichkeit, Sprung, 9 Fensterwerte), grid.csv (jeder Rasterpunkt: Summe und Truhe), truth.csv. Alle über die Webseite herunterladbar. Uhrzeit per NTP von der FRITZ!Box (fritz.box), Ersatz pool.ntp.org.
+- **Webseite** http://192.168.178.86/ (lokal): aktuelle Leistung, Liste der Schaltvorgänge auf Deutsch, Knöpfe für die Grundwahrheit; Aktualisierung alle 4 s (Polling).
+- Erster Probelauf vor dem Test (27.12., 10:48): Kompressorstart der Truhe als **Motorlast EIN (84 %, +66 W)** erkannt; 808 Shelly-Abfragen ohne Fehler.
+- Vorbereitung: Relais der zweiten Shelly war nach dem Einrichten aus (Truhe ohne Strom) → eingeschaltet; Einschaltverhalten beider Shellys auf „an“ (`initial_state: on`), damit nach Stromausfall alles wieder läuft; feste IPs in der FRITZ!Box für beide Shellys und den ESP32.
+- Erster Lauf ab 27.12.2026, ≈ 11:55 (nach `erase-flash`, leere Log-Dateien), ESP32 noch am USB des PCs; Probe Wasserkocher 12:02/12:03: **Hochlast EIN (88 %, +1.309 W) und Hochlast AUS (93 %, −2.035 W)** richtig, Anker 1–2 s nach dem Knopfdruck, gemeldet 16 s nach dem Anker (≈ 18 s nach dem Schalten, N1 ≤ 30 s erfüllt). Diese beiden Events bleiben in den Daten.
+- **Offizieller Start des Praxistests: 27.12.2026, 12:14:31** – ESP32 auf ein USB-Netzteil an einer eigenen Wandsteckdose umgesteckt (nicht hinter Shelly 1; Powerbank verworfen, weil sie bei ≈ 0,5–0,75 W Dauerlast nur ≈ 2 Tage hält und sich bei kleinem Strom oft abschaltet). Neustart erkennbar in grid.csv (uptime springt auf 9 s), Lücke nur ein Rasterpunkt (14 s). Startzustand: Gefriertruhe am Netz (schaltet selbst), Wasserkocher und Fernseher aus. Geplante Dauer 5–7 Tage (bis ≈ 1.–3.1.2027). Beim Start: 14 Abfragen ohne Fehler, Summe 1,4 W, Truhe 0,0 W (Kompressor aus).
+
 ---
 
 ## Offene Fragen
