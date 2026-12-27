@@ -1,0 +1,2 @@
+model,seed,size_kb,macro_f1_float,macro_f1_int8,loss_pp,agreement,scale,input_scale,input_zero_point
+transformer,0,31.2,0.647,0.4446,20.25,0.5908,6.0165879501031645,0.007843137718737125,-1

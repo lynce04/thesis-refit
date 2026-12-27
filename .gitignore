@@ -4,3 +4,9 @@ data/
 __pycache__/
 .ipynb_checkpoints/
 models/
+firmware/*/build/
+firmware/*/managed_components/
+firmware/*/sdkconfig.old
+firmware/*/log.*.txt
+secrets.h
+.env

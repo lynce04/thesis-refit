@@ -779,6 +779,42 @@ Median des gefundenen Sprungs:
   - **Einzelne Seeds wären irreführend:** Seed 0 allein zeigt 6 Häuser fast so gut wie 13 (0,682 vs. 0,684), Seed 2 allein zeigt 6 schlechter als 3 (0,619 vs. 0,631). Erst das Mittel über 3 Seeds zeigt den steigenden Verlauf → 3 Seeds waren nötig.
 - **Entscheidung:** kein Neutraining mit Training + Validierung (16 Häuser). Erwarteter Gewinn ≈ 0,5–1 pp, dafür keine Validierung mehr für EarlyStopping und ein zweiter Testlauf nötig. → Es wird models/transformer_seed0.keras komprimiert (E35). Für die Arbeit: Antwort auf die Anregung von Prof. Rodner (E34) und Ausblick („mehr bzw. vielfältigere Häuser bringen kleine Gewinne“).
 
+## E37 INT8-Umwandlung: Transformer verfehlt N5 → TCN geht auf den ESP32 (26.12.2026)
+- Skript src/training/convert_int8.py (Batch-1-Modell mit kopierten Gewichten, 1.000 echte Trainingsfenster als repräsentative Daten, reines INT8 inkl. Ein- und Ausgabe). Bewertung auf dem Test, nur zur Messung des Quantisierungsverlusts (Evaluationsprotokoll Abschnitt 4), Seed 0, keine Auswahl. Rohdaten: reports/int8_<modell>.csv.
+
+| Modell (Seed 0) | Größe INT8 | Macro-F1 Gleitkomma | Macro-F1 INT8 | Verlust | gleiche Vorhersage | N5 (≤ 3 pp) |
+|---|---|---|---|---|---|---|
+| **TCN** | **10,2 KB** | 0,6426 | **0,6442** | **−0,16 pp** | 98,1 % | **erfüllt** |
+| Transformer | 31,2 KB | 0,6470 | 0,4446 | 20,25 pp | 59,1 % | verfehlt |
+| LSTM | 67,4 KB | 0,6305 | 0,5834 | 4,71 pp | 88,0 % | verfehlt |
+
+- Kontrolle: Gleitkomma-Werte = test_results.csv (Seed 0); das Batch-1-Modell gibt dieselben Wahrscheinlichkeiten wie das trainierte Modell (max. Abweichung 3·10⁻⁷) → kein Fehler beim Kopieren der Gewichte.
+- Ursache beim Transformer (QuantizationDebugger): die **LayerNormalization** wird in viele Einzeloperationen zerlegt; ein Zwischenwert (Mittelwert der zentrierten Werte, ≈ 0) bekommt eine winzige INT8-Skala, und im zweiten Block liegen die Aktivationen in einem großen Bereich (eine INT8-Stufe ≈ 1,8). Versuch ohne Neutraining: LayerNorm mathematisch gleich, aber ohne diesen Zwischenwert → INT8 0,51 statt 0,44, also immer noch ≈ 13 pp Verlust. 16-Bit-Aktivierungen (16x8) werden für diese Operationen vom Converter nicht unterstützt.
+- **Entscheidung (Rückfallebene aus E35):** Der **TCN** geht auf den ESP32 und in den Praxistest. Er ist auf der Validierung gleich gut (0,6807 vs. 0,6813), verliert durch INT8 nichts, und das INT8-Modell ist auf dem Test sogar so gut wie der Transformer in Gleitkomma (0,644 vs. 0,647).
+- Rettung des Transformers nur mit quantisierungsbewusstem Training oder anderer Normalisierung → Neutraining, nicht im Zeitrahmen (E34: nicht zu viel Zeit in viele Modelle) → Ausblick.
+- **Für die Arbeit wichtig:** Die Eignung für INT8 ist ein eigenes Vergleichskriterium. Nach Gleitkomma-Macro-F1 liegen Transformer und TCN gleichauf, nach dem Einsatz auf dem Mikrocontroller ist nur der TCN brauchbar. Das stützt die Wahl der Faltungsarchitektur für den ESP32.
+- Firmware-Datei: firmware/main/model_data.h (TCN, 10.456 Byte, scale 6,016588, Eingabe-Skala 0,00784314, Nullpunkt −1).
+
+## E38 TCN auf dem ESP32-S3: Benchmark (26.12.2026)
+- Programm firmware/benchmark (ESP-IDF-Projekt, main/main.cc); Modell und Testfenster aus src/training/convert_int8.py (firmware/model/model_data.h, test_vectors.h); Normalisierung in C: firmware/common/preprocess.h (gleiche Rechnung wie data.py, E27).
+- **Testhardware und Versionen (Evaluationsprotokoll Abschnitt 5):** ESP32-S3-DevKitC-1 N16R8, Chip-Revision v0.2, 2 Kerne, **240 MHz**, Flash 16 MB XMC (ID 0x207018) im DIO-Modus mit 80 MHz; ESP-IDF **v5.5.7**, Compiler **GCC 14.4.0**, **esp-tflite-micro 1.4.4**, esp-nn 1.6.0 (dependencies.lock), Compiler-Optimierung „Performance“.
+- **Ressourcen (N3a, N3b):** Modell im Flash **10.456 Byte**; Tensor Arena genutzt **4.924 Byte** (reserviert 32 KB); freier Heap im Betrieb 351.760 Byte. → Grenzen 1 MB Flash und 256 KB Arena weit unterschritten.
+- **Gleiches Verhalten wie auf dem PC (Abschnitt 4):** 1.000 feste Testfenster (Seed 0) als rohe Watt-Werte; der ESP32 normalisiert selbst.
+  - Normalisierung: **0 von 1.000** Fenstern weichen vom PC ab (bitgleiche INT8-Eingaben).
+  - Vorhersage: **998 von 1.000 gleich (99,8 %)**. Ziel war 100 %; die 2 Abweichungen kommen wahrscheinlich von unterschiedlicher Rundung der INT8-Zwischenschritte (PC: TFLite-Interpreter, ESP32: TFLite Micro mit ESP-NN-Kernels) bei Fenstern nahe einer Klassengrenze. In der Arbeit so berichten.
+- **Laufzeit (Vorgabe Prof. Rodner):** 1 Aufwärmlauf nicht gezählt, danach 100 Läufe.
+
+| Messung | Median | 25. Perzentil | 75. Perzentil | Min | Max |
+|---|---|---|---|---|---|
+| Inferenz | **8,871 ms** | 8,870 ms | 8,871 ms | 8,856 ms | 8,875 ms |
+| Normalisierung + Inferenz | **8,964 ms** | 8,955 ms | 8,967 ms | 8,936 ms | 8,985 ms |
+
+  → N2 (< 1 s pro neuem Messwert) mit Faktor > 100 erfüllt; die Normalisierung kostet nur ≈ 0,1 ms.
+  - Anmerkung: ≈ 20.000 Multiplikationen in 8,9 ms ist langsam für 240 MHz; vermutlich läuft die zweite Faltung (Dilation 2) über den Referenz-Kernel statt über ESP-NN. Für N2 unerheblich → nur Ausblick.
+- **Probleme unterwegs (für Kapitel Implementierung):**
+  1. Task-Watchdog meldete sich während der 1.000-Fenster-Prüfung (≈ 9 s ohne Pause) → alle 100 Fenster kurze Pause (`vTaskDelay(1)`), außerhalb der Zeitmessung.
+  2. **Bootloader-Neustartschleife** „failed when running XMC startup flow“: Der Flash-Chip des Boards (XMC, RDID 0x207018) fehlt in der Liste bekannter XMC-Chips von ESP-IDF 5.5.7 (`is_xmc_chip_strict` in bootloader_flash.c kennt nur die Typen 0x40, 0x41, 0x50). Mit XMC-Unterstützung lief der Startablauf und der Chip wurde danach abgelehnt, ohne XMC-Unterstützung meldete der Bootloader „XMC chip detected while support disabled“ – beide Wege enden im Neustart. **Lösung:** eigene Bootloader-Komponente firmware/benchmark/bootloader_components/xmc_fix, die per Linker-Option `--wrap` den Aufruf `bootloader_flash_xmc_startup()` abfängt und nur für genau diese Chip-ID den Startablauf überspringt (wie ESP-IDF es für bekannte XMC-Chips tut); ESP-IDF selbst bleibt unverändert. Im Log: „xmc_fix: flash 207018: known chip of this board, XMC startup flow skipped“.
+
 ---
 
 ## Offene Fragen

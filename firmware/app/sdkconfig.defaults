@@ -1,0 +1,10 @@
+# ESP32-S3-DevKitC-1 N16R8, same settings as the benchmark (E38)
+CONFIG_IDF_TARGET="esp32s3"
+CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y
+CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_240=y
+CONFIG_ESP_MAIN_TASK_STACK_SIZE=8192
+CONFIG_COMPILER_OPTIMIZATION_PERF=y
+# own partition table: 2 MB app + 4 MB storage for the logs of the practical test
+CONFIG_PARTITION_TABLE_CUSTOM=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"
+# XMC support stays on (default); the flash chip of this board is handled in bootloader_components/xmc_fix

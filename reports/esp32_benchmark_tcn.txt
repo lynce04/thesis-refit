@@ -1,0 +1,68 @@
+ESP-ROM:esp32s3-20210327
+Build:Mar 27 2021
+rst:0x1 (POWERON),boot:0x8 (SPI_FAST_FLASH_BOOT)
+SPIWP:0xee
+mode:DIO, clock div:1
+load:0x3fce2810,len:0x14f0
+load:0x403c8700,len:0xcdc
+--- 0x403c8700: _stext at ??:?
+load:0x403cb700,len:0x2eb4
+entry 0x403c8910
+--- 0x403c8910: call_start_cpu0 at C:/esp/v5.5.7/esp-idf/components/bootloader/subproject/main/bootloader_start.c:27
+I (24) boot: ESP-IDF v5.5.7 2nd stage bootloader
+I (25) boot: compile time Dec 26 2026 13:43:34
+I (25) xmc_fix: flash 207018: known chip of this board, XMC startup flow skipped
+I (29) boot: chip revision: v0.2
+I (32) boot.esp32s3: Boot SPI Speed : 80MHz
+I (36) boot.esp32s3: SPI Mode       : DIO
+I (39) boot.esp32s3: SPI Flash Size : 16MB
+I (43) boot: Partition Table:
+I (46) boot: ## Label            Usage          Type ST Offset   Length
+I (52) boot:  0 nvs              WiFi data        01 02 00009000 00006000
+I (59) boot:  1 phy_init         RF data          01 01 0000f000 00001000
+I (65) boot:  2 factory          factory app      00 00 00010000 00100000
+I (72) esp_image: segment 0: paddr=00010020 vaddr=3c030020 size=1b1e0h (111072) map
+I (99) esp_image: segment 1: paddr=0002b208 vaddr=3fc91700 size=02e10h ( 11792) load
+I (102) esp_image: segment 2: paddr=0002e020 vaddr=40374000 size=01ff8h (  8184) load
+I (105) esp_image: segment 3: paddr=00030020 vaddr=42000020 size=2a3e8h (173032) map
+I (142) esp_image: segment 4: paddr=0005a410 vaddr=40375ff8 size=0b630h ( 46640) load
+I (152) esp_image: segment 5: paddr=00065a48 vaddr=50000000 size=00020h (    32) load
+I (158) boot: Loaded app from partition at offset 0x10000
+I (165) cpu_start: Multicore app
+I (174) cpu_start: GPIO 44 and 43 are used as console UART I/O pins
+I (175) cpu_start: Pro cpu start user code
+I (175) cpu_start: cpu freq: 240000000 Hz
+I (176) app_init: Application information:
+I (180) app_init: Project name:     benchmark
+I (184) app_init: App version:      717e4db-dirty
+I (189) app_init: Compile time:     Dec 26 2026 13:42:48
+I (194) app_init: ELF file SHA256:  abcfb85a5...
+I (198) app_init: ESP-IDF:          v5.5.7
+I (202) efuse_init: Min chip rev:     v0.0
+I (206) efuse_init: Max chip rev:     v0.99 
+I (210) efuse_init: Chip rev:         v0.2
+I (213) heap_init: Initializing. RAM available for dynamic allocation:
+I (220) heap_init: At 3FC9D890 len 0004BE80 (303 KiB): RAM
+I (225) heap_init: At 3FCE9710 len 00005724 (21 KiB): RAM
+I (230) heap_init: At 3FCF0000 len 00008000 (32 KiB): DRAM
+I (235) heap_init: At 600FE000 len 00001FE8 (7 KiB): RTCRAM
+I (241) spi_flash: detected chip: generic
+I (244) spi_flash: flash io: dio
+I (247) sleep_gpio: Configure to isolate all GPIO pins in sleep state
+I (254) sleep_gpio: Enable automatic switching of GPIO sleep configuration
+I (260) main_task: Started on CPU0
+I (290) main_task: Calling app_main()
+
+===== Benchmark INT8 model =====
+chip: ESP32-S3 rev 2, 2 cores, CPU 240 MHz
+ESP-IDF: v5.5.7, compiler: GCC 14.4.0
+model size (flash): 10456 bytes
+tensor arena used:  4924 bytes (reserved 32768)
+free heap:          351760 bytes (internal 351760)
+preprocessing: 0 of 1000 windows differ from the PC
+prediction:    998 of 1000 windows equal to the PC (99.8 %)
+runtime (100 runs, first run excluded):
+inference                    median   8871 us   p25   8870 us   p75   8871 us   min   8856 us   max   8875 us
+preprocessing + inference    median   8964 us   p25   8955 us   p75   8967 us   min   8936 us   max   8985 us
+===== done =====
+I (12110) main_task: Returned from app_main()
