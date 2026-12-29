@@ -730,7 +730,7 @@ Median des gefundenen Sprungs:
 | Motorlast EIN | 72 | 14.107 | 1 | 4.030 | 6 | **49.677** |
 
 - Befunde:
-  - **Alle Werte ca. 4 Prozentpunkte unter der Validierung**, bei allen Modellen und der Baseline gleich → die Testhäuser sind schwieriger, kein Überanpassen an die Validierung (sonst würde nur der Abstand der Modelle schrumpfen).
+  - **Alle Werte liegen unter der Validierung:** Modelle ca. 4 Prozentpunkte (3,7–4,4), Baseline sogar 6,0 (0,665 → 0,605; Korrektur 27.12.: hier stand vorher „bei allen gleich ca. 4“) → die Testhäuser sind schwieriger. Ein Überanpassen der Modelle an die Validierung ist nicht erkennbar (dann müsste ihr Vorsprung vor der Baseline schrumpfen, er wächst aber).
   - **Der Vorsprung vor der Baseline ist auf dem Test größer** (Transformer +3,9 pp statt +1,6 pp auf der Validierung): Die Modelle übertragen sich besser auf neue Häuser als feste Schwellen auf die Sprunghöhe.
   - **Reihenfolge Transformer > TCN > LSTM**, aber die Unterschiede liegen im Bereich der Streuung (TCN-Seeds 0,630–0,643, Transformer 0,640–0,647). Mit 3 Seeds ist der Transformer nicht sicher besser als der TCN; das LSTM ist in beiden Auswertungen am schwächsten.
   - **Richtung (EIN/AUS) praktisch fehlerfrei** (≈ 0,1 % der Fenster).
@@ -832,6 +832,64 @@ Median des gefundenen Sprungs:
 - Vorbereitung: Relais der zweiten Shelly war nach dem Einrichten aus (Truhe ohne Strom) → eingeschaltet; Einschaltverhalten beider Shellys auf „an“ (`initial_state: on`), damit nach Stromausfall alles wieder läuft; feste IPs in der FRITZ!Box für beide Shellys und den ESP32.
 - Erster Lauf ab 27.12.2026, ≈ 11:55 (nach `erase-flash`, leere Log-Dateien), ESP32 noch am USB des PCs; Probe Wasserkocher 12:02/12:03: **Hochlast EIN (88 %, +1.309 W) und Hochlast AUS (93 %, −2.035 W)** richtig, Anker 1–2 s nach dem Knopfdruck, gemeldet 16 s nach dem Anker (≈ 18 s nach dem Schalten, N1 ≤ 30 s erfüllt). Diese beiden Events bleiben in den Daten.
 - **Offizieller Start des Praxistests: 27.12.2026, 12:14:31** – ESP32 auf ein USB-Netzteil an einer eigenen Wandsteckdose umgesteckt (nicht hinter Shelly 1; Powerbank verworfen, weil sie bei ≈ 0,5–0,75 W Dauerlast nur ≈ 2 Tage hält und sich bei kleinem Strom oft abschaltet). Neustart erkennbar in grid.csv (uptime springt auf 9 s), Lücke nur ein Rasterpunkt (14 s). Startzustand: Gefriertruhe am Netz (schaltet selbst), Wasserkocher und Fernseher aus. Geplante Dauer 5–7 Tage (bis ≈ 1.–3.1.2027). Beim Start: 14 Abfragen ohne Fehler, Summe 1,4 W, Truhe 0,0 W (Kompressor aus).
+- **Typenschild des Gefriergeräts** (Foto 27.12.2026): Bomann GB 7246 weiß, „Gefrierbox“, Artikel-Nr. 772460, 220–240 V, 50 Hz, Stromaufnahme 0,6 A, Kältemittel R600a (22 g), Klimaklasse SN, N, ST, T, Schutzklasse I.
+- **Temperaturregler (Stufe 1–5) bleibt während des Praxistests unverändert:** Der Thermostat schaltet den Kompressor nur ein und aus; die Stufe ändert die Laufzeiten, nicht die Sprunghöhe (gemessen ≈ +68 / −52 W). Eine höhere Stufe würde die Erkennung des Lasttyps also nicht verbessern, aber die Versuchsbedingungen mitten im Test ändern.
+
+## E40 Sicherheitsschwelle „unbekannt“ (E21 B, F2) – fest (27.12.2026)
+- Modell: genau das INT8-Modell auf dem ESP32 (models/tcn_seed0_int8.tflite, E37/E38); Wahrscheinlichkeit = dequantisierte INT8-Ausgabe (Schrittweite 1/256), wie auf dem Gerät. Skript src/training/threshold.py; Rohdaten reports/threshold_val.csv, reports/threshold_result.csv, Abbildung reports/figures/threshold_curve.png.
+- **Regel, vor dem Lauf festgelegt:** t = größte Schwelle (Raster 0,01), bei der auf der **Validierung** mindestens **90 %** der Fenster noch mit einer Klasse gemeldet werden (höchstens 10 % „unbekannt“). Begründung: F1 verlangt eine Meldung je Schaltvorgang; „unbekannt“ soll die Ausnahme bleiben. Die Testhäuser werden danach nur einmal für das gewählte t ausgewertet (keine zweite Wahl).
+- **Gewählt: t = 0,55.**
+
+| Teil | Schwelle | Abdeckung | Macro-F1 der gemeldeten Fenster |
+|---|---|---|---|
+| Validierung | ohne (0) | 100 % | 0,686 |
+| Validierung | 0,55 | 91,1 % | **0,711** (+2,5 pp) |
+| Test | ohne (0) | 100 % | 0,644 |
+| Test | 0,55 | 89,4 % | **0,676** (+3,1 pp) |
+
+- Anteil „unbekannt“ je wahrer Klasse (Test, t = 0,55): Dauerlast AUS 21,5 %, Dauerlast EIN 17,1 %, Motorlast AUS 12,2 %, Motorlast EIN 10,9 %, Hochlast AUS 3,6 %, Hochlast EIN 4,6 % → unsicher sind vor allem die schwer trennbaren Klassen; Hochlast wird fast immer sicher gemeldet.
+- Kurve über t (Validierung): Macro-F1 der gemeldeten Fenster steigt bis t ≈ 0,80 (0,762 bei 52 % Abdeckung) und fällt danach wieder (zu wenige Fenster).
+- **Praxistest:** Firmware läuft weiter mit Schwelle 0 (kein Neuflashen, keine Unterbrechung); die Wahrscheinlichkeit jedes Events steht in events.csv → t = 0,55 wird bei der Auswertung angewendet (Ergebnis mit und ohne Schwelle berichten). Nach dem Test CONF_THRESHOLD = 0,55 in firmware/app/main/config.h setzen.
+
+## E41 Aufgabe 2: Datensatz und Ergebnisse auf der Validierung (28.12.2026)
+- Regeln vorher festgelegt: Evaluationsprotokoll v4, Abschnitt 6. Skripte: src/preprocessing/build_profile_dataset.py, src/anomaly/ (profile_data.py, models.py, train_autoencoder.py, train_classifier.py, evaluate_anomaly.py).
+- **Annotationen:** REFIT_anomalies.csv enthält 337 Einträge, davon 260 sicher (S), in 18 Häusern – auch in Validierung (59) und Test (21). Die Aufteilung aus Aufgabe 1 bleibt.
+- **Daten (Lauf auf dem Laptop, alle 13 Trainingshäuser):** Training 478.468 Fenster (8.638 mit Anomalie, 1,81 %), Validierung 429.827 Fenster (7.429 mit Anomalie, 1,73 %). Für die Modelle jedes dritte normale Trainingsfenster (wegen der Rechenzeit). Normalisierungsskala: 5,624333.
+
+| Verfahren | PR-AUC (Validierung) | ROC-AUC |
+|---|---|---|
+| Zufall | 0,017 | 0,50 |
+| Autoencoder (latent 4 / 8 / 16) * | 0,012 | 0,35–0,36 |
+| Z-Score (N6a) | 0,026 | 0,63 |
+| Laufzeitgrenze (≥ 30 W ohne Pause) | 0,082 | 0,83 |
+| TCN überwacht, alle Anomaliefenster (Seed 0) | 0,106 | 0,87 |
+| **TCN überwacht, höchstens 1 Tag je Anomalie (3 Seeds)** | **0,145 ± 0,027** (0,142 / 0,120 / 0,174) | 0,85 |
+| dasselbe TCN als INT8 (3 Seeds) | 0,135 ± 0,013 (0,128 / 0,128 / 0,150) | 0,85 |
+
+  \* Vorabrechnung ohne Haus 5 (27.12.). Für die Arbeit auf dem Laptop wiederholen. Erste TCN-Zahlen ohne Haus 5: 0,144 ± 0,046.
+- **Autoencoder gescheitert (schlechter als Zufall):** Die typische Anomalie ist ein Kompressor, der ohne Pause läuft – eine fast gerade Linie. Sie lässt sich leichter rekonstruieren als das normale Ein und Aus, der Fehler ist also gerade bei Anomalien klein. Nachgeprüft am 29.12. (latent 8, Seed 0, Validierung): Median des Rekonstruktionsfehlers bei Anomalien 0,0003, bei normalen Fenstern 0,0016 (5-mal so groß); bei normalen Fenstern wächst er mit der Zahl der Schaltvorgänge (0 Sprünge > 30 W: 0,00002; 1: 0,0010; ab 4: 0,0053). Der Fehler misst also eher, wie unruhig ein Fenster ist, als ob es auffällig ist. Deshalb gilt der vorab festgelegte Ersatz: überwachtes TCN.
+- **Höchstens 48 Trainingsfenster (1 Tag) je Anomalie:** Eine einzige Anomalie in Haus 10 dauert 96 Tage und stellt 6.721 der 8.638 Anomaliefenster. Mit der Grenze bleiben 2.788. Auf der Validierung besser (0,142 gegen 0,106, Seed 0).
+- **N6a auf der Validierung erfüllt:** TCN über dem Z-Score, mit allen 3 Seeds, auch als INT8. Einschränkung: Das frühe Stoppen nutzt ebenfalls die Validierung, die Werte sind also eher optimistisch → der Test entscheidet.
+- **Hinweise bei höchstens 2 falschen pro Tag und Leiste im Mittel (N6b), gefundene Anomalie-Abschnitte von 71** (71 statt 59, weil Datenlücken eine Anomalie teilen):
+
+| Verfahren | gefunden | falsche Hinweise pro Tag (Mittel) | schlechteste Leiste |
+|---|---|---|---|
+| Z-Score | 50 | 1,95 | 2,4 |
+| Laufzeitgrenze (65 min) | **71** | 1,96 | 3,2 |
+| TCN Gleitkomma (Seed 0 / 1 / 2) | 68 / 67 / 68 | 1,95 / 1,94 / 1,98 | 6,2 / 4,7 / 4,9 |
+| TCN INT8 (Seed 0 / 1 / 2) | 68 / 67 / 60 | 1,93 / 1,89 / 1,88 | 6,3 / 4,7 / 4,1 |
+
+  → Das TCN ordnet die Fenster besser (PR-AUC), die einfache Laufzeitgrenze findet aber mehr Abschnitte und ist gleichmäßiger über die Leisten. Beides wird berichtet.
+- **INT8:** ≈ 13 KB, Verlust 1,5 / −0,8 / 2,4 Prozentpunkte PR-AUC (Lauf auf dem Laptop, 29.12., reports/anomaly_val_results.csv), weiter über der Laufzeitgrenze (0,082). Das Ergebnis hängt spürbar von den Kalibrierfenstern ab: Mit 1.000 anderen Zufallsfenstern (Probelauf ohne Haus 5) ergaben dieselben Modelle 0,127 / 0,102 / 0,141. In der Vorprüfung ohne Haus 5 hatte ein Seed die Hälfte verloren; das tritt mit den endgültigen Modellen nicht mehr auf, die Ursache wurde nicht geklärt. Andere Kalibrierdaten (halb Anomalien) oder Ausgabe ohne Sigmoid waren nicht durchgehend besser → einfachste Variante (1.000 zufällige Trainingsfenster).
+- **Offen:** Modell für den ESP32 (Vorschlag nach der Hauptmetrik: Seed 2; Gegenargument: als INT8 nur 60 statt 68 Abschnitte gefunden); danach Test (einmal). Testhäuser bisher nicht angesehen.
+
+## E42 Zwischenbefund Praxistest: kleine Sprünge werden als Motorlast gemeldet (29.12.2026, keine Änderung)
+- Anlass: Fernseher AUS am 29.12.2026, 10:09 (Sprung −22,9 W, 24,3 → 1,4 W) wurde als **Motorlast AUS (72 %)** gemeldet. Das INT8-Modell liefert am PC für dieses Fenster denselben Wert (0,72) → kein Fehler der Firmware.
+- **Im Code gibt es keine Watt-Grenze je Klasse für die Vorhersage.** Es gibt nur: Mindestsprung 15 W am Gesamtsignal (MIN_JUMP_W, für alle Klassen, E20) und die Einschaltschwelle 30 W am **Gerätekanal** (ON_THRESHOLD_W, nur für die Labels beim Bau des Datensatzes, E16). Den Lasttyp entscheidet allein das gelernte Modell.
+- **Ursache in den REFIT-Trainingsdaten:** Sprünge von 20–30 W sind meist Motorlast: EIN 10.801 von 12.687 (85 %), AUS 17.978 von 20.488 (88 %). Von den 21.148 Trainingsfenstern, die dem Fernseher-Fenster fast gleichen (größte Abweichung < 0,35 nach der Log-Stauchung), sind 20.239 Motorlast AUS (96 %), 898 Dauerlast AUS. Auch mit Klassengewichten bleibt Motorlast AUS etwa doppelt so schwer.
+- **Geprüfte Alternative (nur Validierung):** Regel „Motorlast mit Sprung < 30 W → Dauerlast“: Macro-F1 0,686 → 0,685, also kein Gewinn. Grund: 82 % der Motorlast-Meldungen unter 30 W sind dort wirklich Motorlast. → Regel nicht übernommen.
+- **Zwischenstand Fernseher (27.12. bis 29.12., vorläufig, von Hand zugeordnet):** 19 Schaltvorgänge: 7 richtig (Dauerlast), 9 als Motorlast gemeldet, 3 ohne eigene Meldung (Sprung zu dicht an einem anderen: zweimal wurde ein größerer Sprung im Wartefenster der Anker, einmal die Sperre nach dem letzten Event). Endgültige Auswertung mit Skript nach Ende des Praxistests.
+- Der Fernseher hat zwei Niveaus: ≈ 47 W und ≈ 24 W. Die Schwelle t = 0,55 (E40) hilft hier kaum, weil das Modell sich sicher ist (0,59 bis 0,86).
 
 ---
 

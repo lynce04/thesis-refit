@@ -1,0 +1,5 @@
+split,threshold,coverage,macro_f1_sure,unknown_continuous_load_off,unknown_continuous_load_on,unknown_high_load_off,unknown_high_load_on,unknown_motor_load_off,unknown_motor_load_on
+val,0.0,1.0,0.686,0.0,0.0,0.0,0.0,0.0,0.0
+val,0.55,0.9114,0.7106,0.2117,0.1742,0.0366,0.0408,0.1189,0.0683
+test,0.0,1.0,0.6442,0.0,0.0,0.0,0.0,0.0,0.0
+test,0.55,0.8935,0.6756,0.2152,0.1705,0.0361,0.0464,0.1217,0.1088

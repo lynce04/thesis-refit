@@ -1,6 +1,6 @@
 # Evaluationsprotokoll
 
-**Stand:** 16.12.2026, v3 – **vor dem ersten Training festgelegt**
+**Stand:** 28.12.2026, v4.1 – **jeweils vor dem ersten Training festgelegt** (Aufgabe 1: v3, Aufgabe 2: v4)
 **Zweck:** Hier steht, *wie* getestet wird, bevor Ergebnisse vorliegen. So kann niemand später sagen, der Test wurde passend zu den Ergebnissen gewählt.
 **Regel für Änderungen:** Jede spätere Änderung wird unten im Änderungsprotokoll mit Datum und Grund eingetragen. Nichts wird still geändert.
 
@@ -83,10 +83,20 @@ Fenster je Klasse:
 - Speicher: Modellgröße im Flash, Größe der Tensor Arena, freier Heap im Betrieb (N3a, N3b).
 - Laufzeiten auf dem PC werden nur zur Orientierung berichtet, mit Angabe von CPU und Version.
 
-## 6. Aufgabe 2: Profil-Anomalieerkennung – wird ergänzt
-- Noch offen: Quelle der annotierten REFIT-Anomalien (Rashid et al. 2019), Fensterlänge (30 oder 60 min).
-- Festgelegt: Hauptmetrik **PR-AUC** gegen das Z-Score-Referenzverfahren (N6a); dieselbe Häuseraufteilung, soweit die Annotationen es erlauben; Schwelle für Hinweise auf der Validierung, Ziel ≤ 2 falsche Hinweise pro Tag (N6b).
-- Dieser Abschnitt wird vor dem Training der Anomaliemodelle fertig geschrieben.
+## 6. Aufgabe 2: Profil-Anomalieerkennung (festgelegt am 27.12.2026, vor dem ersten Training)
+- **Wahrheit:** annotierte REFIT-Anomalien (Rashid et al. 2019, REFIT_anomalies.csv). Nur Status „S“ (sicher); Zeiten mit „NS“ (unsicher, meist hängender Sensor) werden ausgeschlossen, ebenso zwei Einträge mit Ende vor Anfang. Nur Kühlgeräte (249 der 260 sicheren Anomalien).
+- **Signal: nachgebaute Steckdosenleiste** = ein Kühlgerät + Fernseher + Wasserkocher desselben Hauses, soweit vorhanden (Kanäle addiert). Grund: Der ESP32 misst eine Leiste, kein ganzes Haus. Je Kühlgerät eine eigene Leiste. Grenze: aus Einzelkanälen zusammengesetzt, nicht echt gemessen.
+- **Fenster: 60 min mit 60 Minutenwerten** (in einer Vorprüfung mit einem einfachen Merkmal auf den Häusern 3, 16, 20 in allen fünf Fällen besser als 30 min; Minutenwerte, weil der Score laut F3 einmal pro Minute aktualisiert wird). Abstand zwischen Fenstern: Training 30 min, Validierung und Test 10 min (weniger fast gleiche Fenster).
+- **Label:** 1 = Fenster liegt ganz in einer Anomalie dieses Kühlgeräts, 0 = berührt keine; teilweise überlappende Fenster werden ausgeschlossen.
+- **Aufteilung:** dieselben Häuser wie Aufgabe 1. Autoencoder: Training nur mit Fenstern ohne Anomalie.
+- **Normalisierung:** ln(1 + P / 10 W), geteilt durch den 99,9-%-Wert des Trainings, begrenzt auf 0 … 1 (keine Grundlast abziehen: ein dauerhaft laufendes Gerät ist hier gerade die Auffälligkeit).
+- **Referenzverfahren:** (1) **Z-Score** des Fenstermittelwerts gegen die 7 Tage davor (N6a); (2) **Laufzeitgrenze**: Minuten ohne Unterbrechung mit mindestens 30 W.
+- **Modell:** ein TCN (E34, E37). Zuerst als **Autoencoder** auf normalen Fenstern (Score = Rekonstruktionsfehler). **Vorab festgelegter Ersatz:** Übertrifft er den Z-Score auf der Validierung nicht, wird das TCN stattdessen **überwacht** mit den annotierten Trainingsanomalien trainiert (Score = Wahrscheinlichkeit „Anomalie“).
+- **Hauptmetrik: PR-AUC** über alle Fenster (N6a), zusätzlich je Leiste. Zufallsniveau = Anteil der Anomalien.
+- **Schwelle für Hinweise (N6b):** auf der Validierung so, dass höchstens 2 falsche Hinweise pro Tag und Leiste entstehen. Ein Hinweis = ununterbrochene Folge von Fenstern über der Schwelle. Berichtet wird dazu der Anteil gefundener Anomalien (mindestens ein Fenster über der Schwelle).
+- **3 Seeds**, Auswahl nur auf der Validierung, **Test einmal am Ende**.
+- **Ergänzt am 28.12.2026, vor dem Test:** Der Ersatzfall ist eingetreten (überwachtes TCN, höchstens 48 Trainingsfenster je Anomalie, E41). Auf dem Test werden einmal ausgewertet: Z-Score, Laufzeitgrenze, TCN als Gleitkomma- und als INT8-Modell mit je 3 Seeds. **Alle Schwellen kommen aus der Validierung** und werden für den Test nicht angepasst. Der INT8-Verlust in PR-AUC wird berichtet; der Zielwert aus N5 gilt nur für Macro-F1 (Aufgabe 1).
+- **Bekannte Schwäche:** 55 der 59 sicheren Anomalien der Validierung stammen aus Haus 3.
 
 ## 7. Praxistest mit eigenen Geräten (N7a, N7b)
 - **Aufbau:** Wasserkocher (Tristar PD-9056W), Fernseher (LG 43LX310C) und Gefriertruhe (Bomann) über eine Mehrfachsteckdose an einer Shelly; Gefriertruhe zusätzlich über eine zweite Shelly direkt vor dem Gerät (E14, E22, E23).
@@ -109,8 +119,7 @@ Fenster je Klasse:
 ---
 
 ## Offene Punkte
-- Abschnitt 6 (Aufgabe 2) vor dem Training der Anomaliemodelle fertigstellen.
-- E21 Variante A: Entscheidung bis 20.12.2026.
+- E21 Variante A (Klasse „andere“): beschlossen (21.12.2026), Umsetzung nach Aufgabe 2.
 
 ## Änderungsprotokoll
 | Datum | Änderung | Grund |
@@ -118,3 +127,5 @@ Fenster je Klasse:
 | 13.12.2026 | Entwurf v1 | – |
 | 13.12.2026 | v2: Normalisierung, gewichtete Verlustfunktion, 20 Versuche je Modell, Schwelle 3 Prozentpunkte (E12), E21 Variante B fest + A optional | Entscheidung vor dem Training |
 | 16.12.2026 | v3: Normalisierung um Log-Stauchung ergänzt (E27) | Vor dem Training festgestellt: Bei linearer Skalierung entspricht eine INT8-Stufe ca. 32 W; der Median-Sprung der Dauerlast läge bei nur 2,2 Stufen. Keine Modellergebnisse gesehen. |
+| 27.12.2026 | v4: Abschnitt 6 (Aufgabe 2) vollständig festgelegt | Vor dem ersten Training der Anomaliemodelle. Bekannt waren nur die Annotationen und eine Vorprüfung mit einfachen Merkmalen auf den Häusern 3, 16, 20; Messdaten der Testhäuser nicht angesehen. |
+| 28.12.2026 | v4.1: Abschnitt 6 für den Test präzisiert (Ersatzfall eingetreten, Schwellen aus der Validierung, INT8) | Vor dem Test. Bekannt waren nur Ergebnisse der Validierung; Messdaten der Testhäuser nicht angesehen. |
