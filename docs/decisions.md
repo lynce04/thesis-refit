@@ -905,6 +905,26 @@ Median des gefundenen Sprungs:
 - **Schwelle für Hinweise: 0,9102** (aus der Validierung).
 - Auf dem Test werden trotzdem alle Verfahren und alle 3 Seeds einmal ausgewertet. Das Testergebnis ändert diese Wahl nicht.
 
+## E44 Aufgabe 2: Ergebnis auf dem Test (einmal ausgewertet, 30.12.2026)
+- Skript: src/anomaly/evaluate_anomaly.py test; Rohdaten: reports/anomaly_test_results.csv. Testhäuser 7, 8, 19, 21: 487.362 Fenster, nur 0,14 % mit Anomalie, 21 Anomalie-Abschnitte. Schwellen unverändert aus der Validierung.
+
+| Verfahren | PR-AUC | ROC-AUC | gefunden (von 21) | falsche Hinweise pro Tag (Mittel) | schlechteste Leiste |
+|---|---|---|---|---|---|
+| Zufall | 0,0014 | 0,50 | – | – | – |
+| Z-Score | 0,003 | 0,74 | 12 | 1,91 | 2,31 |
+| Laufzeitgrenze (65 min) | 0,073 | 0,93 | **21** | 1,49 | 1,85 |
+| TCN Gleitkomma (3 Seeds) | 0,075 ± 0,023 (0,054 / 0,070 / 0,100) | 0,96 | 20 / 20 / 20 | 0,53 / 0,53 / 0,58 | 1,69 / 1,60 / 1,66 |
+| TCN INT8 (3 Seeds) | 0,071 ± 0,015 (0,056 / 0,070 / 0,087) | 0,96 | 20 / 20 / 20 | 0,54 / 0,51 / 0,59 | 1,70 / 1,55 / 1,67 |
+| **davon Modell für den ESP32 (INT8, Seed 2, E43)** | **0,087** | 0,96 | **20** | **0,59** | 1,67 |
+
+- **N6a erfüllt:** Jedes TCN, auch als INT8, liegt deutlich über dem Z-Score.
+- **N6b erfüllt:** im Mittel und auch auf der schlechtesten Leiste unter 2 falschen Hinweisen pro Tag (die Schwelle stammt aus der Validierung).
+- **Gegen die Laufzeitgrenze kein klarer Sieger in der PR-AUC:** 0,075 ± 0,023 gegen 0,073. Bei den Schwellen aus der Validierung meldet das TCN aber nur etwa ein Drittel der falschen Hinweise (0,51–0,59 gegen 1,49 pro Tag) und findet dafür einen Abschnitt weniger (20 gegen 21). Vorsicht: Beide Verfahren arbeiten auf dem Test an verschiedenen Punkten; mit einer höheren Laufzeitgrenze gäbe es auch dort weniger falsche Hinweise.
+- **PR-AUC von Validierung und Test nicht direkt vergleichen:** Das Zufallsniveau ist verschieden (1,73 % gegen 0,14 % Anomalien). Gemessen am Zufall ist das TCN auf dem Test besser (≈ 50-fach gegen ≈ 8-fach).
+- **Schwäche:** Haus 8, Kanal 1 gelingt keinem Verfahren (PR-AUC höchstens 0,006).
+- Nur 21 Abschnitte: Ein Abschnitt entspricht ≈ 5 Prozentpunkten, kleine Unterschiede nicht überbewerten.
+- Ein zweiter Start des Skripts wurde von der eingebauten Sperre abgebrochen; das Ergebnis stammt aus genau einem Lauf. Modell und Schwelle bleiben unverändert (E43).
+
 ---
 
 ## Offene Fragen
