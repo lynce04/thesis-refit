@@ -881,7 +881,7 @@ Median des gefundenen Sprungs:
 
   → Das TCN ordnet die Fenster besser (PR-AUC), die einfache Laufzeitgrenze findet aber mehr Abschnitte und ist gleichmäßiger über die Leisten. Beides wird berichtet.
 - **INT8:** ≈ 13 KB, Verlust 1,5 / −0,8 / 2,4 Prozentpunkte PR-AUC (Lauf auf dem Laptop, 29.12., reports/anomaly_val_results.csv), weiter über der Laufzeitgrenze (0,082). Das Ergebnis hängt spürbar von den Kalibrierfenstern ab: Mit 1.000 anderen Zufallsfenstern (Probelauf ohne Haus 5) ergaben dieselben Modelle 0,127 / 0,102 / 0,141. In der Vorprüfung ohne Haus 5 hatte ein Seed die Hälfte verloren; das tritt mit den endgültigen Modellen nicht mehr auf, die Ursache wurde nicht geklärt. Andere Kalibrierdaten (halb Anomalien) oder Ausgabe ohne Sigmoid waren nicht durchgehend besser → einfachste Variante (1.000 zufällige Trainingsfenster).
-- **Offen:** Modell für den ESP32 (Vorschlag nach der Hauptmetrik: Seed 2; Gegenargument: als INT8 nur 60 statt 68 Abschnitte gefunden); danach Test (einmal). Testhäuser bisher nicht angesehen.
+- **Modell für den ESP32:** Seed 2, siehe E43. Danach Test (einmal). Testhäuser bisher nicht angesehen.
 
 ## E42 Zwischenbefund Praxistest: kleine Sprünge werden als Motorlast gemeldet (29.12.2026, keine Änderung)
 - Anlass: Fernseher AUS am 29.12.2026, 10:09 (Sprung −22,9 W, 24,3 → 1,4 W) wurde als **Motorlast AUS (72 %)** gemeldet. Das INT8-Modell liefert am PC für dieses Fenster denselben Wert (0,72) → kein Fehler der Firmware.
@@ -890,6 +890,20 @@ Median des gefundenen Sprungs:
 - **Geprüfte Alternative (nur Validierung):** Regel „Motorlast mit Sprung < 30 W → Dauerlast“: Macro-F1 0,686 → 0,685, also kein Gewinn. Grund: 82 % der Motorlast-Meldungen unter 30 W sind dort wirklich Motorlast. → Regel nicht übernommen.
 - **Zwischenstand Fernseher (27.12. bis 29.12., vorläufig, von Hand zugeordnet):** 19 Schaltvorgänge: 7 richtig (Dauerlast), 9 als Motorlast gemeldet, 3 ohne eigene Meldung (Sprung zu dicht an einem anderen: zweimal wurde ein größerer Sprung im Wartefenster der Anker, einmal die Sperre nach dem letzten Event). Endgültige Auswertung mit Skript nach Ende des Praxistests.
 - Der Fernseher hat zwei Niveaus: ≈ 47 W und ≈ 24 W. Die Schwelle t = 0,55 (E40) hilft hier kaum, weil das Modell sich sicher ist (0,59 bis 0,86).
+
+## E43 Aufgabe 2: Modell für den ESP32 – fest, vor dem Test (29.12.2026)
+- **Gewählt: überwachtes TCN, höchstens 1 Tag je Anomalie, Seed 2, INT8** (models/anomaly_tcn_int8_seed2.tflite, 13.112 Byte).
+- **Regel:** höchste PR-AUC des INT8-Modells auf der Validierung, weil PR-AUC die vorher festgelegte Hauptmetrik ist (Evaluationsprotokoll Abschnitt 6).
+
+| INT8-Modell | PR-AUC | gefunden (von 71) | falsche Hinweise pro Tag |
+|---|---|---|---|
+| Seed 0 | 0,128 | 68 | 1,93 |
+| Seed 1 | 0,128 | 67 | 1,89 |
+| **Seed 2** | **0,150** | 60 | 1,88 |
+
+- **Bekannter Nachteil:** Seed 2 findet als INT8 bei der Schwelle für N6b weniger Abschnitte als Seed 0. Wird so berichtet, die Regel wird nicht nachträglich geändert.
+- **Schwelle für Hinweise: 0,9102** (aus der Validierung).
+- Auf dem Test werden trotzdem alle Verfahren und alle 3 Seeds einmal ausgewertet. Das Testergebnis ändert diese Wahl nicht.
 
 ---
 
