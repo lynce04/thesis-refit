@@ -834,6 +834,7 @@ Median des gefundenen Sprungs:
 - **Offizieller Start des Praxistests: 27.12.2026, 12:14:31** – ESP32 auf ein USB-Netzteil an einer eigenen Wandsteckdose umgesteckt (nicht hinter Shelly 1; Powerbank verworfen, weil sie bei ≈ 0,5–0,75 W Dauerlast nur ≈ 2 Tage hält und sich bei kleinem Strom oft abschaltet). Neustart erkennbar in grid.csv (uptime springt auf 9 s), Lücke nur ein Rasterpunkt (14 s). Startzustand: Gefriertruhe am Netz (schaltet selbst), Wasserkocher und Fernseher aus. Geplante Dauer 5–7 Tage (bis ≈ 1.–3.1.2027). Beim Start: 14 Abfragen ohne Fehler, Summe 1,4 W, Truhe 0,0 W (Kompressor aus).
 - **Typenschild des Gefriergeräts** (Foto 27.12.2026): Bomann GB 7246 weiß, „Gefrierbox“, Artikel-Nr. 772460, 220–240 V, 50 Hz, Stromaufnahme 0,6 A, Kältemittel R600a (22 g), Klimaklasse SN, N, ST, T, Schutzklasse I.
 - **Temperaturregler (Stufe 1–5) bleibt während des Praxistests unverändert:** Der Thermostat schaltet den Kompressor nur ein und aus; die Stufe ändert die Laufzeiten, nicht die Sprunghöhe (gemessen ≈ +68 / −52 W). Eine höhere Stufe würde die Erkennung des Lasttyps also nicht verbessern, aber die Versuchsbedingungen mitten im Test ändern.
+- **Fehleingabe in truth.csv (notiert am 30.12.2026, vor der Auswertung):** Der Eintrag tv_off vom 30.12. 15:05:42 zählt nicht als Schaltvorgang. Begründung aus der Messung: Der Fernseher ging um 11:38:54 aus (24,3 → 1,4 W), und die Leiste stand davor (14:13) und danach (15:29) bei 1,4 W Grundlast, ohne Fernseher-Sprung dazwischen. Von Lynx am 30.12. als Versehen bestätigt (gegen 15 Uhr falschen Knopf gedrückt). Die Rohdatei wird nicht geändert; der Ausschluss steht im Auswertungsskript.
 
 ## E40 Sicherheitsschwelle „unbekannt“ (E21 B, F2) – fest (27.12.2026)
 - Modell: genau das INT8-Modell auf dem ESP32 (models/tcn_seed0_int8.tflite, E37/E38); Wahrscheinlichkeit = dequantisierte INT8-Ausgabe (Schrittweite 1/256), wie auf dem Gerät. Skript src/training/threshold.py; Rohdaten reports/threshold_val.csv, reports/threshold_result.csv, Abbildung reports/figures/threshold_curve.png.
@@ -956,6 +957,26 @@ Median des gefundenen Sprungs:
 
 - **Auswertung Praxistest:** Protokoll unverändert, nicht gemeldete Vorgänge zählen als verpasst. Zusätzlich werden saubere und überlappende Schaltvorgänge getrennt ausgewiesen.
 - **Ausblick:** feineres Raster (die Shelly liefert 1 Wert pro Sekunde), eigene Behandlung überlappender Sprünge, Gerätezustand mitführen (E42).
+
+## E47 Praxistest: Auswertungsskript und Zwischenstand nach 3,5 Tagen (30.12.2026, vorläufig)
+- Skript: src/practical_test/evaluate_practical_test.py, Regeln nach Evaluationsprotokoll Abschnitt 7 (gleiche Richtung, Meldung 0–30 s nach dem Schalten, jede Meldung höchstens einmal). Bei mehreren Möglichkeiten zählt die zeitlich nächste, unabhängig vom gemeldeten Lasttyp.
+- **Wahrheit Truhe:** Shelly 2, Übergang über 30 W (wie ON_THRESHOLD_W in REFIT). **Wasserkocher und Fernseher:** Knöpfe.
+- **Regel für Fehleingaben:** Ein Knopfdruck zählt nur, wenn sich die Leistung der Leiste ohne Truhe innerhalb von ±40 s um mindestens 15 W in die passende Richtung geändert hat. Die Regel nutzt nur die Messung, nicht das Modell. Aussortiert: 28.12. 14:26:17 kettle_off und 30.12. 15:05:42 tv_off (E39). Doppelklicks (gleicher Knopf < 5 s) zählen einmal.
+- **Zwischenstand (27.12. 12:14 bis 30.12. 23:29):** 421 echte Schaltvorgänge, 438 Meldungen, Schwelle 0 (so lief der Test).
+
+| wirklich / gemeldet | Hochlast | Dauerlast | Motorlast | verpasst | richtig |
+|---|---|---|---|---|---|
+| Hochlast (Wasserkocher) | 9 | 0 | 0 | 1 | 90 % |
+| Dauerlast (Fernseher) | 0 | 10 | 14 | 3 | **37 %** |
+| Motorlast (Truhe) | 0 | 4 | 379 | 1 | 99 % |
+
+- **N7b (≥ 70 %): 94,5 % aller Schaltvorgänge richtig.** Diese Zahl wird von der Truhe bestimmt (384 von 421 Vorgängen). Deshalb immer zusammen mit dem Mittel der drei Lasttypen berichten: **75,2 %**. Die Dauerlast allein verfehlt 70 % deutlich.
+- Einzelne Schaltvorgänge 96,2 % (397), überlappende (anderer Vorgang innerhalb 60 s) 66,7 % (24).
+- **Fehlmeldungen: 22 = 6,3 pro Tag.** Bei keiner änderte sich die Leistung der Truhe (< 5 W) → alle kommen vom Fernseher (Standby, Helligkeit, kurze Einbrüche).
+- **Meldezeit:** Median 16 s, höchstens 26 s (N1 ≤ 30 s).
+- **Mit t = 0,55 (E40):** 93,1 % insgesamt, Mittel 70,1 %. Die Schwelle hilft hier nicht: 4 richtige Fernseher-Meldungen werden zu „unbekannt“, aber keine der 14 falschen. t bleibt trotzdem 0,55, weil die Regel auf der Validierung festgelegt wurde.
+- **Aufgabe 2 mit denselben Daten auf dem PC abgespielt** (C++-Code der Firmware, INT8 Seed 2, E45): 4.995 Minuten, **0 Hinweise**, höchster Score 0,70. Die Laufzeitgrenze (65 min) hätte 5 falsche Hinweise gegeben, weil der Fernseher (≈ 46 W) die Leiste lange über 30 W hält. In der Zeit ist keine Anomalie bekannt; das zeigt also nur wenige Fehlalarme, nicht das Finden von Anomalien.
+- **Endgültige Zahlen** nach Ende des Praxistests (≈ 1.–3.1.2027) mit demselben Skript.
 
 ---
 

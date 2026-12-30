@@ -1,0 +1,3 @@
+threshold,days,events,correct,high,continuous,motor,mean_of_types,missed,false_per_day
+0.0,3.4686,421,0.9454,0.9,0.3704,0.987,0.7524,0.0119,6.3426
+0.55,3.4686,421,0.9311,0.9,0.2222,0.9818,0.7013,0.0119,6.0543
