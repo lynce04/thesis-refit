@@ -890,6 +890,9 @@ Median des gefundenen Sprungs:
 - **Geprüfte Alternative (nur Validierung):** Regel „Motorlast mit Sprung < 30 W → Dauerlast“: Macro-F1 0,686 → 0,685, also kein Gewinn. Grund: 82 % der Motorlast-Meldungen unter 30 W sind dort wirklich Motorlast. → Regel nicht übernommen.
 - **Zwischenstand Fernseher (27.12. bis 29.12., vorläufig, von Hand zugeordnet):** 19 Schaltvorgänge: 7 richtig (Dauerlast), 9 als Motorlast gemeldet, 3 ohne eigene Meldung (Sprung zu dicht an einem anderen: zweimal wurde ein größerer Sprung im Wartefenster der Anker, einmal die Sperre nach dem letzten Event). Endgültige Auswertung mit Skript nach Ende des Praxistests.
 - Der Fernseher hat zwei Niveaus: ≈ 47 W und ≈ 24 W. Die Schwelle t = 0,55 (E40) hilft hier kaum, weil das Modell sich sicher ist (0,59 bis 0,86).
+- **Ergänzung 30.12.2026 (Beobachtung im Betrieb): Standby des Fernsehers.** Geht der Fernseher in den Standby, fällt die Leistung von ≈ 47 auf ≈ 24 W (Sprung ≈ −20 W). Bisher 5-mal (28.12. 21:29, 29.12. 01:51 und 20:11, 30.12. 19:46 und 23:06), jedes Mal als Motorlast AUS gemeldet (0,65–0,74). Auch das Ausschalten aus dem Standby (24 → 1,4 W) wurde 3 von 3 Mal so gemeldet (0,72). Die Schwelle t = 0,55 fängt das nicht ab.
+- **Umgang in der Auswertung:** Das Protokoll bleibt unverändert. Am 28.12. gibt es dazu einen Eintrag (tv_off, 21:29:07), dieser Wechsel zählt als Schaltvorgang. Die 4 anderen haben keinen Eintrag in truth.csv und zählen deshalb als Fehlmeldungen. Sie werden zusätzlich als eigene Gruppe ausgewiesen.
+- **Idee für den Ausblick:** Gerätezustand mitführen. „Motorlast AUS“ ist unplausibel, wenn vorher kein Motor lief (bei 4 der 5 Wechsel stand die Leiste nur auf ≈ 47 W, das Gefriergerät lief nicht).
 
 ## E43 Aufgabe 2: Modell für den ESP32 – fest, vor dem Test (29.12.2026)
 - **Gewählt: überwachtes TCN, höchstens 1 Tag je Anomalie, Seed 2, INT8** (models/anomaly_tcn_int8_seed2.tflite, 13.112 Byte).
@@ -937,6 +940,22 @@ Median des gefundenen Sprungs:
   - TFLite Micro gegen TFLite, 2.000 Fenster: 97,6 % identischer Score, größter Unterschied 2/256, Alarm immer gleich.
 - **Build:** ESP-IDF v5.5.7, esp-tflite-micro 1.4.4, esp-nn 1.6.0, ohne Fehler; Programm 1,10 MB von 2 MB. Tensor Arena für Modell 2: 32 KB reserviert, auf dem PC 6.800 Byte genutzt (Wert auf dem ESP32 folgt).
 - **Offen:** Flashen erst nach Ende des Praxistests, vorher alle CSV-Dateien sichern. Danach Laufzeit beider Modelle auf dem Gerät messen (N2, Median, erster Lauf ausgeschlossen) und einen künstlichen Anomalietest machen. F6 (Leistungsverlauf) und F7 (Anzeige bei Verbindungsausfall) fehlen noch.
+
+## E46 Grenze des Ansatzes: zwei Schaltvorgänge kurz hintereinander (30.12.2026, keine Änderung)
+- **Unproblematisch:** Ein anderes Gerät **läuft schon** und bleibt gleich. Die Grundlast wird abgezogen (E27). Beispiel 30.12. 23:09: Wasserkocher EIN bei ≈ 24 W Grundlast richtig erkannt (0,82).
+- **Problematisch:** Zwei Geräte **schalten** innerhalb eines Fensters (9 Punkte, 72 s). Drei Ursachen:
+  1. Fast gleichzeitig (derselbe Rasterpunkt, 8 s): Im Gesamtsignal gibt es nur einen Sprung, die Summe. Das ist mit einer Messstelle nicht direkt zu trennen.
+  2. Innerhalb der Wartezeit (2 Punkte, 16 s): Der größere Sprung wird zum Anker, der kleinere wird nicht gemeldet. Beispiel 28.12. 20:26: Fernseher EIN (+45 W), 16 s später Gefriergerät EIN (+861 W) → nur eine Meldung, Motorlast EIN.
+  3. Der frühere Sprung liegt noch in den 6 Punkten davor: Die Grundlast ist dann ein Mischwert und das Fenster sieht für das Modell anders aus.
+- **Messung (Validierung, TCN INT8 Seed 0):** Fenster mit einem zweiten Sprung ≥ 15 W (auch durch dasselbe Gerät) gegen saubere Fenster:
+
+| Fenster | Anzahl | Macro-F1 | Accuracy |
+|---|---|---|---|
+| sauber | 55.053 (48 %) | 0,726 | 94,3 % |
+| zweiter Sprung im Fenster | 59.649 (52 %) | 0,618 | 68,0 % |
+
+- **Auswertung Praxistest:** Protokoll unverändert, nicht gemeldete Vorgänge zählen als verpasst. Zusätzlich werden saubere und überlappende Schaltvorgänge getrennt ausgewiesen.
+- **Ausblick:** feineres Raster (die Shelly liefert 1 Wert pro Sekunde), eigene Behandlung überlappender Sprünge, Gerätezustand mitführen (E42).
 
 ---
 
