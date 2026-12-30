@@ -2,6 +2,8 @@
 // Shelly (every 1 s) -> 8-s grid -> jump >= 15 W -> wait 2 points -> window 6 + anchor + 2
 // -> same preprocessing as training -> INT8 TCN -> event on the web page + log files in flash.
 // The rules are the same as in the REFIT preprocessing (E6, E7, E12, E18, E20, E27).
+// Task 2 (E45): 8-s grid -> 1-min mean -> last 60 minutes -> INT8 TCN -> anomaly score every minute (F3)
+// -> every 10 minutes: score >= threshold? -> hint on the web page (F4).
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -28,6 +30,8 @@
 #include "tensorflow/lite/micro/micro_mutable_op_resolver.h"
 #include "tensorflow/lite/micro/schema/schema_generated.h"
 
+#include "anomaly_model_data.h"
+#include "anomaly_profile.h"
 #include "config.h"
 #include "model_data.h"
 #include "preprocess.h"
@@ -63,6 +67,21 @@ static Event g_events[MAX_EVENTS];
 static int g_event_count = 0;        // total number of events (ring index = count % MAX_EVENTS)
 static bool g_storage_ok = false;
 
+// task 2 (anomaly detection)
+#define MAX_HINTS 20                 // last hints kept in RAM for the web page
+struct Hint {
+    int64_t start_epoch, end_epoch;  // end 0 = still active
+    int64_t start_uptime_s;
+    float max_score;
+};
+static Profile g_profile;            // minute values (only used by poll_task)
+static float g_score = NAN;          // newest anomaly score (NAN = not enough data yet)
+static int g_profile_valid = 0;      // minutes collected (60 needed)
+static int g_runtime_min = 0;        // minutes without a break with at least 30 W
+static bool g_hint_active = false;
+static Hint g_hints[MAX_HINTS];
+static int g_hint_count = 0;
+
 static float ring_at(long i) { return g_ring[i % RING_SIZE]; }
 
 static int64_t now_epoch() {
@@ -75,6 +94,35 @@ static int64_t now_uptime_s() { return esp_timer_get_time() / 1000000; }
 constexpr int kArenaSize = 16 * 1024;           // benchmark used 4,924 bytes (E38)
 alignas(16) static uint8_t tensor_arena[kArenaSize];
 static tflite::MicroInterpreter *g_interpreter = nullptr;
+constexpr int kAnomalyArenaSize = 32 * 1024;    // the used part is printed at the start
+alignas(16) static uint8_t anomaly_arena[kAnomalyArenaSize];
+static tflite::MicroInterpreter *g_anomaly_interpreter = nullptr;
+
+// task 2: second model with its own memory, both models are loaded at the same time (N3a)
+static bool anomaly_model_init() {
+    const tflite::Model *model = tflite::GetModel(g_anomaly_model);
+    static tflite::MicroMutableOpResolver<5> resolver;
+    resolver.AddPad();
+    resolver.AddReshape();
+    resolver.AddConv2D();
+    resolver.AddFullyConnected();
+    resolver.AddLogistic();                                   // sigmoid: score between 0 and 1
+    static tflite::MicroInterpreter interpreter(model, resolver, anomaly_arena, kAnomalyArenaSize);
+    if (interpreter.AllocateTensors() != kTfLiteOk) return false;
+    g_anomaly_interpreter = &interpreter;
+    ESP_LOGI(TAG, "anomaly model ready: %u bytes, arena used %u bytes", g_anomaly_model_len,
+             (unsigned)interpreter.arena_used_bytes());
+    return true;
+}
+
+// last 60 minutes in watts -> anomaly score 0..1 (NAN = error)
+static float anomaly_score(const float minute_w[ANOMALY_WINDOW]) {
+    int8_t q[ANOMALY_WINDOW];
+    anomaly_preprocess(minute_w, q);
+    memcpy(g_anomaly_interpreter->input(0)->data.int8, q, ANOMALY_WINDOW);
+    if (g_anomaly_interpreter->Invoke() != kTfLiteOk) return NAN;
+    return (g_anomaly_interpreter->output(0)->data.int8[0] - ANOMALY_OUTPUT_ZERO_POINT) * ANOMALY_OUTPUT_SCALE;
+}
 
 static bool model_init() {
     const tflite::Model *model = tflite::GetModel(g_model);
@@ -126,6 +174,12 @@ static void storage_init() {
     } else {
         fclose(f);
     }
+    f = fopen("/spiffs/anomaly.csv", "r");                    // task 2: one line per minute
+    if (!f) {
+        f = fopen("/spiffs/anomaly.csv", "w");
+        if (f) fprintf(f, "epoch,uptime_s,minute_w,score,runtime_min,hint\n");
+    }
+    if (f) fclose(f);
     size_t total = 0, used = 0;
     esp_spiffs_info("storage", &total, &used);
     ESP_LOGI(TAG, "storage: %u of %u bytes used", (unsigned)used, (unsigned)total);
@@ -151,6 +205,18 @@ static void log_event(const Event &e, const float win[MODEL_WINDOW_LENGTH]) {
             e.report_uptime_s, MODEL_LABELS[e.cls], e.prob, e.unknown ? 1 : 0, e.jump_w);
     for (int i = 0; i < MODEL_WINDOW_LENGTH; i++) fprintf(f, ",%.1f", win[i]);
     fprintf(f, "\n");
+    fclose(f);
+}
+
+static void log_anomaly(int64_t epoch, int64_t uptime, float w, float score, int runtime, bool hint) {
+    if (!g_storage_ok) return;
+    FILE *f = fopen("/spiffs/anomaly.csv", "a");
+    if (!f) return;
+    fprintf(f, "%lld,%lld,", epoch, uptime);
+    if (!isnan(w)) fprintf(f, "%.1f", w);
+    fprintf(f, ",");
+    if (!isnan(score)) fprintf(f, "%.3f", score);
+    fprintf(f, ",%d,%d\n", runtime, hint ? 1 : 0);
     fclose(f);
 }
 
@@ -218,6 +284,40 @@ static void detect(long n) {
              e.jump_w, e.report_uptime_s - e.anchor_uptime_s);
 }
 
+// ---------------------------------------------------------------- task 2: anomaly detection
+// called every 60 s by poll_task
+static void anomaly_minute() {
+    float minute_w = profile_close_minute(g_profile);         // mean of the 7-8 grid points of this minute
+    float win[ANOMALY_WINDOW];
+    float score = NAN;
+    if (profile_window(g_profile, win)) score = anomaly_score(win);      // needs 60 minutes without a gap
+
+    int64_t ep = now_epoch(), up = now_uptime_s();
+    xSemaphoreTake(g_lock, portMAX_DELAY);
+    g_score = score;                                          // new score every minute (F3)
+    g_profile_valid = g_profile.valid;
+    g_runtime_min = g_profile.runtime;
+    if (g_profile.n % ANOMALY_STEP_MIN == 0) {                // decide every 10 minutes, like in the evaluation (N6b)
+        bool alarm = !isnan(score) && score >= ANOMALY_THRESHOLD;
+        if (alarm && !g_hint_active) {                        // a new hint starts
+            g_hints[g_hint_count % MAX_HINTS] = {ep, 0, up, score};
+            g_hint_count++;
+            ESP_LOGW(TAG, "HINT started (score %.2f)", score);
+        } else if (!alarm && g_hint_active) {                 // the hint is over
+            g_hints[(g_hint_count - 1) % MAX_HINTS].end_epoch = ep;
+            ESP_LOGI(TAG, "HINT ended");
+        }
+        g_hint_active = alarm;
+    }
+    if (g_hint_active && !isnan(score)) {
+        Hint &h = g_hints[(g_hint_count - 1) % MAX_HINTS];
+        if (score > h.max_score) h.max_score = score;
+    }
+    bool hint = g_hint_active;
+    xSemaphoreGive(g_lock);
+    log_anomaly(ep, up, minute_w, score, g_profile.runtime, hint);
+}
+
 static void poll_task(void *) {
     esp_http_client_config_t cfg = {};
     cfg.url = SHELLY_URL;
@@ -236,6 +336,7 @@ static void poll_task(void *) {
     float last_valid = NAN;          // for filling short gaps (E6)
     int gap_bins = 0;
     int second = 0;
+    int minute_second = 0;           // seconds in the current minute (task 2)
     TickType_t wake = xTaskGetTickCount();
     while (true) {
         float p;
@@ -267,6 +368,11 @@ static void poll_task(void *) {
             int64_t ep = g_ring_epoch[g_n % RING_SIZE], up = g_ring_uptime[g_n % RING_SIZE];
             xSemaphoreGive(g_lock);
             log_grid(ep, up, w, freezer);
+            profile_add(g_profile, w);                        // task 2: collect the grid points of this minute
+        }
+        if (++minute_second == 60) {                          // task 2: a minute is over
+            minute_second = 0;
+            anomaly_minute();
         }
         vTaskDelayUntil(&wake, pdMS_TO_TICKS(POLL_PERIOD_MS));
     }
@@ -278,10 +384,11 @@ static const char INDEX_HTML[] = R"HTML(<!DOCTYPE html>
 <title>Eventerkennung ESP32-S3</title>
 <style>body{font-family:system-ui,sans-serif;margin:16px;max-width:720px}h1{font-size:1.3em}
 .big{font-size:2.2em;font-weight:600}table{border-collapse:collapse;width:100%}td,th{padding:6px;border-bottom:1px solid #ddd;text-align:left}
-.unk{color:#999}.btns{display:grid;grid-template-columns:1fr 1fr;gap:8px}button{padding:14px;font-size:1em;border-radius:8px;border:1px solid #888;background:#f4f4f4}.small{color:#666;font-size:.85em}</style></head><body>
+.unk{color:#999}.box{margin-top:12px;padding:12px;border-radius:8px;background:#f0f0f0}.box.warn{background:#ffe3b3;border:1px solid #d08a00}.btns{display:grid;grid-template-columns:1fr 1fr;gap:8px}button{padding:14px;font-size:1em;border-radius:8px;border:1px solid #888;background:#f4f4f4}.small{color:#666;font-size:.85em}</style></head><body>
 <h1>Eventerkennung (lokal, ohne Cloud)</h1>
 <div class="big" id="power">– W</div>
 <div class="small" id="info"></div>
+<div id="anom" class="box">Verhalten: –</div>
 <h2>Ich habe gerade geschaltet</h2>
 <div class="btns">
 <button onclick="truth('kettle_on')">Wasserkocher EIN</button><button onclick="truth('kettle_off')">Wasserkocher AUS</button>
@@ -291,7 +398,9 @@ static const char INDEX_HTML[] = R"HTML(<!DOCTYPE html>
 <div class="small" id="truthmsg"></div>
 <h2>Letzte Schaltvorgänge</h2>
 <table><thead><tr><th>Zeit</th><th>Gerätetyp</th><th>Sicherheit</th><th>Sprung</th></tr></thead><tbody id="ev"></tbody></table>
-<p class="small"><a href="/events.csv">events.csv</a> · <a href="/grid.csv">grid.csv</a> · <a href="/truth.csv">truth.csv</a></p>
+<h2>Letzte Hinweise</h2>
+<table><thead><tr><th>Beginn</th><th>Ende</th><th>Höchster Score</th></tr></thead><tbody id="hi"></tbody></table>
+<p class="small"><a href="/anomaly.csv">anomaly.csv</a> · <a href="/events.csv">events.csv</a> · <a href="/grid.csv">grid.csv</a> · <a href="/truth.csv">truth.csv</a></p>
 <script>
 const DE={continuous_load_off:"Dauerlast AUS",continuous_load_on:"Dauerlast EIN",high_load_off:"Hochlast AUS",
 high_load_on:"Hochlast EIN",motor_load_off:"Motorlast AUS",motor_load_on:"Motorlast EIN"};
@@ -300,6 +409,13 @@ freezer_lid_open:"Truhe Deckel auf",freezer_lid_closed:"Truhe Deckel zu"};
 async function truth(l){try{const r=await fetch("/api/truth?label="+l,{method:"POST"});
  document.getElementById("truthmsg").textContent=(r.ok?"gespeichert: ":"Fehler: ")+TL[l]+" um "+new Date().toLocaleTimeString("de-DE");
 }catch(x){document.getElementById("truthmsg").textContent="nicht gespeichert – keine Verbindung";}}
+function anom(s){const b=document.getElementById("anom");b.className=s.hint?"box warn":"box";
+ if(s.score===null)b.textContent="Verhalten: sammelt Daten ("+s.profile_min+" von 60 min)";
+ else b.textContent=(s.hint?"Hinweis: Das Verbrauchsprofil ist ungewöhnlich, z. B. läuft das Kühlgerät ungewöhnlich lange. "+
+  "Bitte prüfen, ob die Tür geschlossen ist. (Statistischer Hinweis, keine Fehlerdiagnose)":"Verhalten: unauffällig")+
+  " · Score "+s.score.toFixed(2)+" · ohne Pause seit "+s.runtime_min+" min";
+ document.getElementById("hi").innerHTML=s.hints.slice().reverse().map(h=>`<tr><td>${t(h.start_epoch,h.start_uptime_s)}</td>`+
+  `<td>${h.active?"läuft noch":t(h.end_epoch,"?")}</td><td>${h.max_score.toFixed(2)}</td></tr>`).join("")||"<tr><td colspan=3>keine</td></tr>";}
 function t(e,u){return e>0?new Date(e*1000).toLocaleString("de-DE"):"Laufzeit "+u+" s";}
 async function upd(){try{
  const s=await (await fetch("/api/status")).json();
@@ -307,6 +423,7 @@ async function upd(){try{
  document.getElementById("info").textContent="Abfragen ok "+s.poll_ok+", fehlgeschlagen "+s.poll_fail+
   " · Rasterpunkte "+s.grid_points+" · Events "+s.events+" · Eingaben "+s.truth_entries+
   (s.freezer_w===null?"":" · Truhe "+s.freezer_w.toFixed(1)+" W")+(s.time_synced?"":" · Uhrzeit noch nicht gesetzt");
+ anom(s);
  const ev=await (await fetch("/api/events")).json();
  document.getElementById("ev").innerHTML=ev.reverse().map(e=>`<tr class="${e.unknown?"unk":""}"><td>${t(e.anchor_epoch,e.anchor_uptime_s)}</td>`+
   `<td>${e.unknown?"unbekannt ("+DE[e.label]+")":DE[e.label]}</td><td>${(e.prob*100).toFixed(0)} %</td><td>${e.jump_w>0?"+":""}${e.jump_w.toFixed(0)} W</td></tr>`).join("");
@@ -340,6 +457,22 @@ static esp_err_t status_handler(httpd_req_t *req) {
     cJSON_AddNumberToObject(root, "poll_fail", g_poll_fail);
     cJSON_AddNumberToObject(root, "grid_points", g_n + 1);
     cJSON_AddNumberToObject(root, "events", g_event_count);
+    if (isnan(g_score)) cJSON_AddNullToObject(root, "score");             // task 2
+    else cJSON_AddNumberToObject(root, "score", g_score);
+    cJSON_AddNumberToObject(root, "profile_min", g_profile_valid);
+    cJSON_AddNumberToObject(root, "runtime_min", g_runtime_min);
+    cJSON_AddBoolToObject(root, "hint", g_hint_active);
+    cJSON *hints = cJSON_AddArrayToObject(root, "hints");
+    for (int i = g_hint_count > MAX_HINTS ? g_hint_count - MAX_HINTS : 0; i < g_hint_count; i++) {
+        const Hint &h = g_hints[i % MAX_HINTS];
+        cJSON *o = cJSON_CreateObject();
+        cJSON_AddNumberToObject(o, "start_epoch", (double)h.start_epoch);
+        cJSON_AddNumberToObject(o, "end_epoch", (double)h.end_epoch);
+        cJSON_AddNumberToObject(o, "start_uptime_s", (double)h.start_uptime_s);
+        cJSON_AddNumberToObject(o, "max_score", h.max_score);
+        cJSON_AddBoolToObject(o, "active", i == g_hint_count - 1 && g_hint_active);
+        cJSON_AddItemToArray(hints, o);
+    }
     xSemaphoreGive(g_lock);
     cJSON_AddNumberToObject(root, "uptime_s", (double)now_uptime_s());
     cJSON_AddBoolToObject(root, "time_synced", now_epoch() > 0);
@@ -407,6 +540,7 @@ static esp_err_t truth_handler(httpd_req_t *req) {
 static void web_start() {
     httpd_config_t config = HTTPD_DEFAULT_CONFIG();
     config.stack_size = 8192;
+    config.max_uri_handlers = 12;                             // default 8 is too small for all pages
     httpd_handle_t server = nullptr;
     if (httpd_start(&server, &config) != ESP_OK) { ESP_LOGE(TAG, "web server failed"); return; }
     static httpd_uri_t uris[] = {
@@ -415,6 +549,7 @@ static void web_start() {
         {"/api/events", HTTP_GET, events_handler, nullptr},
         {"/events.csv", HTTP_GET, file_handler, (void *)"/spiffs/events.csv"},
         {"/grid.csv", HTTP_GET, file_handler, (void *)"/spiffs/grid.csv"},
+        {"/anomaly.csv", HTTP_GET, file_handler, (void *)"/spiffs/anomaly.csv"},
         {"/truth.csv", HTTP_GET, file_handler, (void *)"/spiffs/truth.csv"},
         {"/api/truth", HTTP_POST, truth_handler, nullptr},
     };
@@ -481,6 +616,7 @@ extern "C" void app_main(void) {
     for (int i = 0; i < RING_SIZE; i++) g_ring[i] = NAN;
 
     storage_init();
+    if (!anomaly_model_init()) { ESP_LOGE(TAG, "anomaly model could not be loaded"); return; }
     if (!model_init()) { ESP_LOGE(TAG, "model could not be loaded"); return; }
     wifi_start();
     time_start();

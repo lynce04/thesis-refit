@@ -925,6 +925,19 @@ Median des gefundenen Sprungs:
 - Nur 21 Abschnitte: Ein Abschnitt entspricht ≈ 5 Prozentpunkten, kleine Unterschiede nicht überbewerten.
 - Ein zweiter Start des Skripts wurde von der eingebauten Sperre abgebrochen; das Ergebnis stammt aus genau einem Lauf. Modell und Schwelle bleiben unverändert (E43).
 
+## E45 Firmware für Aufgabe 2 (30.12.2026, gebaut, noch nicht auf dem Gerät)
+- **Ablauf:** 8-s-Raster wie bisher → alle 60 s Mittelwert der 7–8 Rasterpunkte → letzte 60 Minuten → Normalisierung wie profile_data.py → INT8-TCN (Seed 2, E43) → **Anomalie-Score jede Minute (F3)**. Nach einem Start oder einer Lücke > 2 min werden erst wieder 60 vollständige Minuten gesammelt.
+- **Hinweis (F4) wird nur alle 10 Minuten entschieden**, nicht jede Minute. Grund: Auf der Validierung und dem Test lagen die Fenster 10 min auseinander, und die Schwelle für N6b (≤ 2 falsche Hinweise pro Tag) gilt genau dafür. Bei einer Entscheidung pro Minute könnte der Score öfter um die Schwelle pendeln und mehr Hinweise auslösen.
+- **Schwelle 0,91:** Der Score hat 256 Stufen (1/256); die gewählte Stufe ist 233/256 = 0,91016, in den Tabellen gerundet 0,9102. Im Code steht 0,91, weil 0,9102 genau diese Stufe ausschließen würde.
+- **Hinweistext** nennt eine statistische Auffälligkeit, keine Fehlerdiagnose (Anforderungen, Kontext). Zusätzlich angezeigt und gespeichert: Minuten ohne Pause mit ≥ 30 W (Vergleichsverfahren Laufzeitgrenze).
+- **Neue Dateien:** src/anomaly/export_firmware.py (schreibt firmware/model/anomaly_model_data.h), firmware/common/anomaly_profile.h (Minutenwerte, Fenster, Normalisierung; ohne ESP32-Funktionen, daher auf dem PC testbar). Geändert: firmware/app/main/main.cc, config.h (auch CONF_THRESHOLD = 0,55 nach E40). Neue Mitschrift anomaly.csv.
+- **Prüfung auf dem PC mit demselben C++-Code:**
+  - Normalisierung: 20.000 Validierungsfenster, 0 Abweichungen gegenüber Python.
+  - 60 Tage aus Haus 3 (Validierung) Punkt für Punkt durchgespielt: 8.356 Fenster, Alarm-Entscheidung immer gleich (90 Alarme auf beiden Seiten). Die Minutengrenzen liegen auf dem ESP32 um bis zu 8 s anders, Score-Unterschied im 95. Perzentil 1/256.
+  - TFLite Micro gegen TFLite, 2.000 Fenster: 97,6 % identischer Score, größter Unterschied 2/256, Alarm immer gleich.
+- **Build:** ESP-IDF v5.5.7, esp-tflite-micro 1.4.4, esp-nn 1.6.0, ohne Fehler; Programm 1,10 MB von 2 MB. Tensor Arena für Modell 2: 32 KB reserviert, auf dem PC 6.800 Byte genutzt (Wert auf dem ESP32 folgt).
+- **Offen:** Flashen erst nach Ende des Praxistests, vorher alle CSV-Dateien sichern. Danach Laufzeit beider Modelle auf dem Gerät messen (N2, Median, erster Lauf ausgeschlossen) und einen künstlichen Anomalietest machen. F6 (Leistungsverlauf) und F7 (Anzeige bei Verbindungsausfall) fehlen noch.
+
 ---
 
 ## Offene Fragen
